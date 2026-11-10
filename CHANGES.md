@@ -1,3 +1,9 @@
+## Unreleased
+
+- Add optional selector, stdlib async, and Chronos HTTP download backends,
+  selectable independently through `httpSelector`, `httpAsync`, and
+  `httpChronos` package features.
+
 ## 0.39.4
 
 - Test Nim 2.4.2 on Ubuntu with GCC and `nim ic`.
