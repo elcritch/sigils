@@ -3,6 +3,9 @@ import std/[monotimes, times]
 import merenda/nimkit/view/views
 import sigils/features
 
+when not declared(sigilsThetosEnabled):
+  const sigilsThetosEnabled = false # Sigils before Thetos support.
+
 const
   viewCount {.intdefine.} = 20_000
   lookupPasses {.intdefine.} = 100

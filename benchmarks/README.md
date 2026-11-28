@@ -38,28 +38,31 @@ thread and does not measure contention, and no allocation counter is provided.
 
 `withProto()` and `withProtocol(Variant)` share trie roots for generated,
 noncapturing methods. Each factory shares immutable implementation metadata
-and populates initial and composed maps on demand in up to 16 cache slots.
-Threads retain a slot index and publish compositions as atomic snapshots.
+and its initial method map. When protocols are combined, the factory keeps
+the previous and merged maps together in one atomic snapshot.
 Per-agent method stacks handle swizzling and stateful methods.
 
-The hybrid-table comparisons below were run when Thetos was opt-in. Use
-`git show 9cfc0c6:benchmarks/README.md` for the comparison commands on that
-revision. The commands below use the current default protocol storage.
+The historical five-trial Merenda comparisons used the opt-in Thetos branch.
+`git show 9cfc0c6:benchmarks/README.md` gives the commands for that revision.
 
 ### Merenda views
 
-Run from an Atlas-configured Merenda checkout that resolves `sigils` to
-`../sigils`. The benchmark constructs and retains real `newView()` objects,
+Run from an Atlas-configured Merenda checkout with this branch at `../sigils`.
+Set `sigilsSource` to the checkout under test. For the uncached baseline,
+point it at a separate checkout of `768addaa`.
+The benchmark constructs and retains real `newView()` objects,
 including their default responder, view, and accessibility protocol installations.
 It warms the protocol caches with one view before measuring retained heap bytes
 and dispatches the real `tag` and `hidden` selectors. The heap delta includes all
 per-view allocations. `-u:useMalloc` selects Nim's allocator for heap accounting.
 
 ```sh
+sigilsSource=../sigils
 probe=$(mktemp -d tests/sigilsThetosBench.XXXXXX)
 cp ../sigils/benchmarks/thetosMerenda.nim "$probe/thetosMerenda.nim"
 nim c -d:release -u:useMalloc \
-  --path:../sigils/deps/thetos/src \
+  --excludePath:"$PWD/deps/sigils" --path:"$sigilsSource" \
+  --excludePath:"$PWD/deps/thetos/src" --path:../sigils/deps/thetos/src \
   --out:/tmp/sigils-merenda-thetos "$probe/thetosMerenda.nim"
 for sample in 1 2 3 4 5; do
   /tmp/sigils-merenda-thetos
@@ -93,21 +96,39 @@ nim c -r -d:release --mm:arc --threads:on --path:. \
   --out:/tmp/sigils-protocol-cache-scaling benchmarks/protocolCacheScaling.nim
 ```
 
-Twelve-run medians on an Apple M3 Pro with Nim 2.2.12, Thetos 0.9.0, and ARC.
-The Merenda view benchmark used string names and Merenda `a5f18939`. The
-worker benchmark used stack names and reports wall time per agent across all
-workers. The original and mutex builds are `03b039c` and `2a89d47`
-respectively.
+Medians from 20 release runs per build on an Apple M3 Pro with Nim 2.2.12 and
+ARC. Each binary ran once to warm up. The measured runs used one process at a
+time and rotated the order of the five builds. Merenda `a5f18939` used 20,000
+views and string names. The worker benchmark used stack names and reports wall
+time divided by the total number of agents across all workers.
 
-| Metric | Original per-thread caches | Shared mutex | Shared atomic snapshot | Bounded cache slots |
-| --- | ---: | ---: | ---: | ---: |
-| Merenda creation (µs/view) | 3.598 | 3.621 | 3.654 | 3.648 |
-| Merenda retained heap (bytes/view) | 5,696 | 5,696 | 5,696 | 5,696 |
-| Merenda dispatch (ns/call) | 83.1 | 86.1 | 81.4 | 82.7 |
-| 1 worker (ns/agent) | 512.8 | 505.3 | 520.5 | 524.3 |
-| 2 workers (ns/agent) | 264.4 | 287.7 | 309.8 | 272.5 |
-| 4 workers (ns/agent) | 136.3 | 265.5 | 190.1 | 138.9 |
-| 8 workers (ns/agent) | 80.8 | 332.2 | 277.7 | 90.6 |
+The baseline is the per-agent hybrid table on `main` (`768addaa`). The four
+cached builds used Thetos 0.9.0. The per-thread cache is `03b039c`, the mutex
+is `2a89d47`, and the bounded slots are `79abe17`. The run used fresh builds
+of `main` and `79abe17` and the saved binaries for the other three designs.
+The single shared atomic snapshot was an intermediate prototype.
+
+| Metric | Uncached `main` | Per-thread cache | Shared mutex | Single atomic snapshot | Bounded slots |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Merenda creation (µs/view) | 19.997 | 3.818 | 3.842 | 3.880 | 3.890 |
+| Merenda retained heap (bytes/view) | 21,520 | 5,696 | 5,696 | 5,696 | 5,696 |
+| Merenda dispatch (ns/call) | 218.0 | 93.1 | 90.9 | 88.3 | 89.9 |
+| 1 worker (ns/agent) | 1,791.6 | 517.9 | 507.7 | 527.0 | 529.1 |
+| 2 workers (ns/agent) | 913.3 | 266.2 | 293.9 | 313.1 | 275.2 |
+| 4 workers (ns/agent) | 469.1 | 137.6 | 265.8 | 189.8 | 140.5 |
+| 8 workers (ns/agent) | 277.0 | 80.9 | 331.6 | 278.0 | 89.5 |
+
+All four caches made view creation 5.14–5.24× faster and retained 73.5% less
+heap per view than `main`. At eight workers, the mutex took 19.7% more time
+per agent than `main`, and the single snapshot was within 1% of `main`.
+Bounded slots delivered 3.10× the throughput of `main` and 3.7× that of the
+mutex on the same eight-worker workload.
+
+After simplifying the implementation to one atomic snapshot per factory, six
+interleaved Merenda runs measured 3.90 µs/view for the single snapshot,
+3.89 µs/view for bounded slots, and 20.17 µs/view for uncached `main`.
+Selector dispatch took 83.9, 83.6, and 213.0 ns/call respectively. Both
+cached builds retained 5,696 bytes/view, compared with 21,520 on `main`.
 
 ### Merenda layout and collection rows
 
@@ -119,7 +140,8 @@ rows in materialized and virtualized collections. Both builds use Merenda's
 usual allocator. The collection benchmark enables Merenda's profiling
 instrumentation for both builds.
 
-These results use the same machine and revisions as the view microbenchmark.
+These results use the same machine and revisions as the historical five-trial
+Merenda view comparison.
 The layout numbers are medians of 25 timed operations per case across five
 process launches. All 750 layout samples per build completed with matching
 frame, priority, and diagnostic hashes.

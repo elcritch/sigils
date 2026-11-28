@@ -162,67 +162,31 @@ type
     previousMethods: ProtocolMethodMap
     mergedMethods: ProtocolMethodMap
 
-const protocolCacheSlots =
-  # Bound retained roots while giving concurrent workers separate maps.
-  when compileOption("threads"): 16
-  else: 1
-
-type
-  ProtocolCacheSlot = object
-    state: Atomic[ProtocolCacheState]
-    methods: ProtocolMethodMap
-    composition: Atom[ProtocolComposition]
-
   CachedProtocol = object
     state: Atomic[ProtocolCacheState]
     implementation: ProtocolImplementation
-    slots: array[protocolCacheSlots, ProtocolCacheSlot]
-
-when compileOption("threads"):
-  var nextProtocolCacheSlot: Atomic[uint]
-
-proc protocolCacheSlotIndex(): int {.inline.} =
-  when compileOption("threads"):
-    var slot {.global, threadvar.}: int
-    if slot == 0:
-      # Keep only an index in thread-local storage. The factory owns the maps.
-      let assigned = nextProtocolCacheSlot.fetchAdd(1'u, moRelaxed)
-      slot = int(assigned mod uint(protocolCacheSlots)) + 1
-    slot - 1
-  else:
-    0
+    methods: ProtocolMethodMap
+    composition: Atom[ProtocolComposition]
 
 proc cacheProtocol(
     cache: var CachedProtocol, implementation: var ProtocolImplementation
 ): bool {.raises: [].} =
+  var methods: ProtocolMethodMap
   for binding in implementation.methods:
-    if binding.implementation.isNil or rawEnv(binding.implementation) != nil:
+    let fn {.cursor.} = binding.implementation
+    if fn.isNil or rawEnv(fn) != nil:
       return false
+    methods[binding.selector] = cast[ProtocolMethod](rawProc(fn))
 
   var expected = ProtocolCacheState.Empty
   if cache.state.compareExchange(expected, ProtocolCacheState.Publishing,
       moAcquireRelease, moAcquire):
     cache.implementation = move(implementation)
+    cache.methods = move(methods)
     # Readers can borrow the immutable implementation after the release store.
     cache.state.store(ProtocolCacheState.Ready, moRelease)
     return true
   # The caller can install its own implementation while another thread publishes.
-  result = expected == ProtocolCacheState.Ready
-
-proc cacheProtocolMethods(slot: var ProtocolCacheSlot,
-    implementation: ProtocolImplementation): bool {.raises: [].} =
-  var methods: ProtocolMethodMap
-  for binding in implementation.methods:
-    # cacheProtocol checked that these closures use the plain proc ABI.
-    let fn {.cursor.} = binding.implementation
-    methods[binding.selector] = cast[ProtocolMethod](rawProc(fn))
-
-  var expected = ProtocolCacheState.Empty
-  if slot.state.compareExchange(expected, ProtocolCacheState.Publishing,
-      moAcquireRelease, moAcquire):
-    slot.methods = move(methods)
-    slot.state.store(ProtocolCacheState.Ready, moRelease)
-    return true
   result = expected == ProtocolCacheState.Ready
 
 template protocolCache(cache: typed) {.pragma.}
@@ -3540,11 +3504,6 @@ proc installCachedProtocol(obj: DynamicAgent, cache: var CachedProtocol) =
   if obj.isNil:
     discard obj.replaceMethods(implementation)
     return
-  let slot = addr cache.slots[protocolCacheSlotIndex()]
-  if slot.state.load(moAcquire) != ProtocolCacheState.Ready and
-      not slot[].cacheProtocolMethods(implementation):
-    discard obj.replaceMethods(implementation)
-    return
   if not obj.canConformTo(implementation.protocol, implementation.methods):
     raiseProtocolConformanceError(implementation.protocol,
       obj.missingRequirements(implementation.protocol,
@@ -3554,18 +3513,18 @@ proc installCachedProtocol(obj: DynamicAgent, cache: var CachedProtocol) =
     for binding in implementation.methods:
       discard obj.methods.removeMethodStack(binding.selector)
 
-  if slot.methods.len != 0:
+  if cache.methods.len != 0:
     if obj.protocolMethods.len == 0:
-      obj.protocolMethods = slot.methods
+      obj.protocolMethods = cache.methods
     else:
-      let composition = slot.composition.load()
+      let composition = cache.composition.load()
       if composition.previousMethods == obj.protocolMethods:
         obj.protocolMethods = composition.mergedMethods
       else:
         let previous = obj.protocolMethods
-        for selector, fn in slot.methods.pairs:
+        for selector, fn in cache.methods.pairs:
           obj.protocolMethods[selector] = fn
-        slot.composition.store(ProtocolComposition(
+        cache.composition.store(ProtocolComposition(
           previousMethods: previous, mergedMethods: obj.protocolMethods))
 
   discard obj.adopt(implementation.protocol)
