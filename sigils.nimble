@@ -10,10 +10,6 @@ requires "stack_strings"
 requires "results >= 0.5.1"
 requires "gh:elcritch/thetos >= 0.9.0"
 
-# Accept manifests that request the former opt-in.
-feature "thetos":
-  discard
-
 feature "sigNameAsString":
   discard
 
