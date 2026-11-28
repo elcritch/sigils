@@ -37,9 +37,10 @@ thread and does not measure contention, and no allocation counter is provided.
 ## Persistent protocol and slot storage
 
 `withProto()` and `withProtocol(Variant)` share trie roots for generated,
-noncapturing methods. Each generated factory caches its initial map and most
-recent composition across threads. Per-agent method stacks handle
-swizzling and stateful methods.
+noncapturing methods. Each factory shares immutable implementation metadata
+and populates initial and composed maps on demand in up to 16 cache slots.
+Threads retain a slot index and publish compositions as atomic snapshots.
+Per-agent method stacks handle swizzling and stateful methods.
 
 The hybrid-table comparisons below were run when Thetos was opt-in. Use
 `git show 9cfc0c6:benchmarks/README.md` for the comparison commands on that
@@ -80,6 +81,33 @@ The middle row is an intermediate prototype that rebuilt the same merged
 trie for every new view. Remembering the merged root made repeated
 construction 2.8× faster than that prototype and saved another 4,800 bytes
 per view. This workload measures construction and selector dispatch in isolation.
+
+### Protocol cache scaling
+
+`protocolCacheScaling.nim` measures concurrent installation of two generated
+protocols and two selector calls per agent. Each worker owns its agents and
+creates 50,000 of them after warming the caches.
+
+```sh
+nim c -r -d:release --mm:arc --threads:on --path:. \
+  --out:/tmp/sigils-protocol-cache-scaling benchmarks/protocolCacheScaling.nim
+```
+
+Twelve-run medians on an Apple M3 Pro with Nim 2.2.12, Thetos 0.9.0, and ARC.
+The Merenda view benchmark used string names and Merenda `a5f18939`. The
+worker benchmark used stack names and reports wall time per agent across all
+workers. The original and mutex builds are `03b039c` and `2a89d47`
+respectively.
+
+| Metric | Original per-thread caches | Shared mutex | Shared atomic snapshot | Bounded cache slots |
+| --- | ---: | ---: | ---: | ---: |
+| Merenda creation (µs/view) | 3.598 | 3.621 | 3.654 | 3.648 |
+| Merenda retained heap (bytes/view) | 5,696 | 5,696 | 5,696 | 5,696 |
+| Merenda dispatch (ns/call) | 83.1 | 86.1 | 81.4 | 82.7 |
+| 1 worker (ns/agent) | 512.8 | 505.3 | 520.5 | 524.3 |
+| 2 workers (ns/agent) | 264.4 | 287.7 | 309.8 | 272.5 |
+| 4 workers (ns/agent) | 136.3 | 265.5 | 190.1 | 138.9 |
+| 8 workers (ns/agent) | 80.8 | 332.2 | 277.7 | 90.6 |
 
 ### Merenda layout and collection rows
 

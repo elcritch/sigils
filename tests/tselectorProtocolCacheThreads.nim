@@ -29,7 +29,7 @@ proc nimWorker() {.thread.} =
     checkProtocols()
 
 proc runNimWorkers() =
-  var workers: array[8, Thread[void]]
+  var workers: array[16, Thread[void]]
   for worker in workers.mitems:
     createThread(worker, nimWorker)
   for worker in workers.mitems:
@@ -53,6 +53,9 @@ suite "generated protocol caches across threads":
   test "repeated Nim workers reuse protocol maps":
     let liveBeforeWarmup = liveAllocations()
     runNimWorkers()
+    # A second pass warms every slot after the factories have been published.
+    runNimWorkers()
+    checkProtocols()
     let liveAfterWarmup = liveAllocations()
     check liveAfterWarmup > liveBeforeWarmup
     runNimWorkers()

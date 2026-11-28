@@ -1,5 +1,5 @@
-import std/[atomics, locks, macros, options, strutils]
-import thetos/triemap
+import std/[atomics, macros, options, strutils]
+import thetos/[atom, triemap]
 
 import agents
 import private/selectorcalls
@@ -126,7 +126,7 @@ type
     methods: SelectorMethodStore[DynamicMethod]
     # Generated methods have no closure environment. Per-agent stacks own
     # capturing methods so the runtime can still trace their environments.
-    protocolMethods: TrieMap[SigilName, DynamicMethod]
+    protocolMethods: TrieMap[SigilName, ProtocolMethod]
     dispatchFrames: seq[DispatchFrame]
     nextResponder: WeakRef[DynamicAgent]
     adoptedProtocols: seq[SigilName]
@@ -139,6 +139,10 @@ type
     self: DynamicAgent, invocation: var Invocation
   ) {.closure.}
 
+  ProtocolMethod = proc(
+    self: DynamicAgent, invocation: var Invocation
+  ) {.nimcall.}
+
   AroundMethod* = proc(
     self: DynamicAgent, invocation: var Invocation, next: DynamicMethod
   ) {.closure.}
@@ -148,30 +152,78 @@ type
     selector: SigilName
     depth: int
 
-type CachedProtocol = object
-  initialized: Atomic[bool]
-  implementation: ProtocolImplementation
-  methods: TrieMap[SigilName, DynamicMethod]
-  previousMethods: TrieMap[SigilName, DynamicMethod]
-  mergedMethods: TrieMap[SigilName, DynamicMethod]
+type
+  ProtocolMethodMap = TrieMap[SigilName, ProtocolMethod]
 
-var protocolCacheLock: Lock
-initLock(protocolCacheLock)
+  ProtocolCacheState {.pure.} = enum
+    Empty, Publishing, Ready
+
+  ProtocolComposition = object
+    previousMethods: ProtocolMethodMap
+    mergedMethods: ProtocolMethodMap
+
+const protocolCacheSlots =
+  # Bound retained roots while giving concurrent workers separate maps.
+  when compileOption("threads"): 16
+  else: 1
+
+type
+  ProtocolCacheSlot = object
+    state: Atomic[ProtocolCacheState]
+    methods: ProtocolMethodMap
+    composition: Atom[ProtocolComposition]
+
+  CachedProtocol = object
+    state: Atomic[ProtocolCacheState]
+    implementation: ProtocolImplementation
+    slots: array[protocolCacheSlots, ProtocolCacheSlot]
+
+when compileOption("threads"):
+  var nextProtocolCacheSlot: Atomic[uint]
+
+proc protocolCacheSlotIndex(): int {.inline.} =
+  when compileOption("threads"):
+    var slot {.global, threadvar.}: int
+    if slot == 0:
+      # Keep only an index in thread-local storage. The factory owns the maps.
+      let assigned = nextProtocolCacheSlot.fetchAdd(1'u, moRelaxed)
+      slot = int(assigned mod uint(protocolCacheSlots)) + 1
+    slot - 1
+  else:
+    0
 
 proc cacheProtocol(
-    cache: var CachedProtocol, implementation: sink ProtocolImplementation
+    cache: var CachedProtocol, implementation: var ProtocolImplementation
 ): bool {.raises: [].} =
   for binding in implementation.methods:
     if binding.implementation.isNil or rawEnv(binding.implementation) != nil:
       return false
-  withLock protocolCacheLock:
-    if not cache.initialized.load(moRelaxed):
-      cache.implementation = implementation
-      for binding in cache.implementation.methods:
-        cache.methods[binding.selector] = binding.implementation
-      # The implementation and initial method map are immutable after publication.
-      cache.initialized.store(true, moRelease)
-  result = true
+
+  var expected = ProtocolCacheState.Empty
+  if cache.state.compareExchange(expected, ProtocolCacheState.Publishing,
+      moAcquireRelease, moAcquire):
+    cache.implementation = move(implementation)
+    # Readers can borrow the immutable implementation after the release store.
+    cache.state.store(ProtocolCacheState.Ready, moRelease)
+    return true
+  # The caller can install its own implementation while another thread publishes.
+  result = expected == ProtocolCacheState.Ready
+
+proc cacheProtocolMethods(slot: var ProtocolCacheSlot,
+    implementation: ProtocolImplementation): bool {.raises: [].} =
+  var methods: ProtocolMethodMap
+  for binding in implementation.methods:
+    # cacheProtocol checked that these closures use the plain proc ABI.
+    let fn {.cursor.} = binding.implementation
+    methods[binding.selector] = cast[ProtocolMethod](rawProc(fn))
+
+  var expected = ProtocolCacheState.Empty
+  if slot.state.compareExchange(expected, ProtocolCacheState.Publishing,
+      moAcquireRelease, moAcquire):
+    slot.methods = move(methods)
+    slot.state.store(ProtocolCacheState.Ready, moRelease)
+    return true
+  result = expected == ProtocolCacheState.Ready
 
 template protocolCache(cache: typed) {.pragma.}
 
@@ -2718,7 +2770,7 @@ proc methodStack*(obj: DynamicAgent, selector: SigilName): seq[DynamicMethod] =
     return @[]
   let fn = obj.protocolMethods.getOrDefault(selector)
   if not fn.isNil:
-    return @[fn]
+    return @[DynamicMethod(fn)]
   obj.methods.methodStackCopy(selector)
 
 proc methodStack*[A, R](
@@ -3340,7 +3392,7 @@ proc pushLocalMethod(obj: DynamicAgent, selector: SigilName,
     fn: DynamicMethod): int =
   let previous = obj.protocolMethods.getOrDefault(selector)
   if not previous.isNil:
-    obj.methods.putMethodStack(selector, @[previous])
+    obj.methods.putMethodStack(selector, @[DynamicMethod(previous)])
     obj.protocolMethods.del(selector)
   obj.methods.pushMethodStack(selector, fn)
 
@@ -3488,6 +3540,11 @@ proc installCachedProtocol(obj: DynamicAgent, cache: var CachedProtocol) =
   if obj.isNil:
     discard obj.replaceMethods(implementation)
     return
+  let slot = addr cache.slots[protocolCacheSlotIndex()]
+  if slot.state.load(moAcquire) != ProtocolCacheState.Ready and
+      not slot[].cacheProtocolMethods(implementation):
+    discard obj.replaceMethods(implementation)
+    return
   if not obj.canConformTo(implementation.protocol, implementation.methods):
     raiseProtocolConformanceError(implementation.protocol,
       obj.missingRequirements(implementation.protocol,
@@ -3497,20 +3554,19 @@ proc installCachedProtocol(obj: DynamicAgent, cache: var CachedProtocol) =
     for binding in implementation.methods:
       discard obj.methods.removeMethodStack(binding.selector)
 
-  if cache.methods.len != 0:
+  if slot.methods.len != 0:
     if obj.protocolMethods.len == 0:
-      obj.protocolMethods = cache.methods
+      obj.protocolMethods = slot.methods
     else:
-      withLock protocolCacheLock:
-        if cache.previousMethods == obj.protocolMethods:
-          obj.protocolMethods = cache.mergedMethods
-        else:
-          # Remember one composition per implementation. Repeated constructor
-          # chains reuse entire roots and varied chains share unchanged branches.
-          cache.previousMethods = obj.protocolMethods
-          for binding in implementation.methods:
-            obj.protocolMethods[binding.selector] = binding.implementation
-          cache.mergedMethods = obj.protocolMethods
+      let composition = slot.composition.load()
+      if composition.previousMethods == obj.protocolMethods:
+        obj.protocolMethods = composition.mergedMethods
+      else:
+        let previous = obj.protocolMethods
+        for selector, fn in slot.methods.pairs:
+          obj.protocolMethods[selector] = fn
+        slot.composition.store(ProtocolComposition(
+          previousMethods: previous, mergedMethods: obj.protocolMethods))
 
   discard obj.adopt(implementation.protocol)
   obj.installProtocolObservers(implementation.observers)
@@ -3542,8 +3598,8 @@ template withCachedFactory(obj: typed, cache: var CachedProtocol,
     factoryCall: untyped): untyped =
   block:
     block install:
-      if not cache.initialized.load(moAcquire):
-        let implementation = factoryCall
+      if cache.state.load(moAcquire) != ProtocolCacheState.Ready:
+        var implementation = factoryCall
         if not cache.cacheProtocol(implementation):
           discard obj.replaceMethods(implementation)
           break install
