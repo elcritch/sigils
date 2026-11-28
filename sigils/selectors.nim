@@ -1,4 +1,5 @@
-import std/[macros, options, strutils]
+import std/[atomics, macros, options, strutils]
+import thetos/[atom, triemap]
 
 import agents
 import private/selectorcalls
@@ -123,6 +124,9 @@ type
 
   DynamicAgent* = ref object of Agent
     methods: SelectorMethodStore[DynamicMethod]
+    # Generated methods have no closure environment. Per-agent stacks own
+    # capturing methods so the runtime can still trace their environments.
+    protocolMethods: TrieMap[SigilName, ProtocolMethod]
     dispatchFrames: seq[DispatchFrame]
     nextResponder: WeakRef[DynamicAgent]
     adoptedProtocols: seq[SigilName]
@@ -135,6 +139,10 @@ type
     self: DynamicAgent, invocation: var Invocation
   ) {.closure.}
 
+  ProtocolMethod = proc(
+    self: DynamicAgent, invocation: var Invocation
+  ) {.nimcall.}
+
   AroundMethod* = proc(
     self: DynamicAgent, invocation: var Invocation, next: DynamicMethod
   ) {.closure.}
@@ -143,6 +151,55 @@ type
     owner: WeakRef[DynamicAgent]
     selector: SigilName
     depth: int
+
+type
+  ProtocolMethodMap = TrieMap[SigilName, ProtocolMethod]
+
+  ProtocolCacheState {.pure.} = enum
+    Empty, Publishing, Ready
+
+  ProtocolComposition = object
+    previousMethods: ProtocolMethodMap
+    mergedMethods: ProtocolMethodMap
+
+  CachedProtocol = object
+    state: Atomic[ProtocolCacheState]
+    implementation: ProtocolImplementation
+    methods: ProtocolMethodMap
+    composition: Atom[ProtocolComposition]
+
+proc cacheProtocol(
+    cache: var CachedProtocol, implementation: var ProtocolImplementation
+): bool {.raises: [].} =
+  var methods: ProtocolMethodMap
+  for binding in implementation.methods:
+    let fn {.cursor.} = binding.implementation
+    if fn.isNil or rawEnv(fn) != nil:
+      return false
+    methods[binding.selector] = cast[ProtocolMethod](rawProc(fn))
+
+  var expected = ProtocolCacheState.Empty
+  if cache.state.compareExchange(expected, ProtocolCacheState.Publishing,
+      moAcquireRelease, moAcquire):
+    cache.implementation = move(implementation)
+    cache.methods = move(methods)
+    # Readers can borrow the immutable implementation after the release store.
+    cache.state.store(ProtocolCacheState.Ready, moRelease)
+    return true
+  # The caller can install its own implementation while another thread publishes.
+  result = expected == ProtocolCacheState.Ready
+
+template protocolCache(cache: typed) {.pragma.}
+
+proc protocolFactory(receiver: NimNode, name: string,
+    implementation: NimNode): NimNode =
+  let factory = postfix(ident(name), "*")
+  let cache = genSym(nskVar, "cache")
+  result = quote do:
+    var `cache` {.global.}: CachedProtocol
+    proc `factory`(_: typedesc[`receiver`]): ProtocolImplementation {.
+        protocolCache: `cache`.} =
+      `implementation`
 
 proc borrowInvocationArgs[A](packed: var A,
     invocation: Invocation): lent A {.inline.} =
@@ -178,7 +235,7 @@ proc requirement*[A, R](
     required: required,
   )
 
-when sigilsSigilNameStringEnabled:
+when SigilName is string:
   proc protocolSignal*(name: string, signature = ""): ProtocolSignal =
     result = ProtocolSignal(
       name: toSigilName(name),
@@ -550,7 +607,7 @@ proc selectorIdent(name: string, exported: bool): NimNode =
     result = ident(name)
 
 proc checkSigilNameLength(name: string, node: NimNode, kind: string) =
-  when not sigilsSigilNameStringEnabled:
+  when sigilsSigilNameStackEnabled:
     if name.len > sigilsMaxSignalLength:
       error(
         kind & " `" & name & "` is " & $name.len &
@@ -1718,6 +1775,7 @@ proc implementVariant(
     setterStyle = setterStyle,
     observers = observerBindings,
   )
+  let factory = protocolFactory(variantTypeUse, "init", implementation)
 
   var variantDeclaration = quote do:
     type `variantType` = object
@@ -1733,8 +1791,7 @@ proc implementVariant(
     `slotChecks`
     `connectorDefs`
 
-    proc init*(_: typedesc[`variantTypeUse`]): ProtocolImplementation =
-      `implementation`
+    `factory`
 
 proc protocolRequirementMethod(item: NimNode, firstArg: int): NimNode =
   result = item.copyNimTree()
@@ -2516,12 +2573,11 @@ proc implementProtocolForReceiver(
         setterStyle = setterStyle,
         observers = observerBindings)
     receiverType = receiver.copyNimTree()
+    factory = protocolFactory(receiverType, "proto", implementation)
 
   result = quote do:
     `protocolDecl`
-
-    proc proto*(_: typedesc[`receiverType`]): ProtocolImplementation =
-      `implementation`
+    `factory`
 
 macro protocol*(name: untyped, body: untyped): untyped =
   ## Declare a protocol or a named implementation variant for a protocol.
@@ -2650,6 +2706,10 @@ proc localMethod*(obj: DynamicAgent, selector: SigilName): DynamicMethod =
   ## Return the top local method for a selector, if one is installed.
   if obj.isNil:
     return nil
+  if obj.protocolMethods.len != 0:
+    let fn = obj.protocolMethods.getOrDefault(selector)
+    if not fn.isNil:
+      return fn
   obj.methods.methodTop(selector)
 
 proc localMethod*[A, R](
@@ -2672,6 +2732,9 @@ proc methodStack*(obj: DynamicAgent, selector: SigilName): seq[DynamicMethod] =
   ## Return the local method stack for a selector.
   if obj.isNil:
     return @[]
+  let fn = obj.protocolMethods.getOrDefault(selector)
+  if not fn.isNil:
+    return @[DynamicMethod(fn)]
   obj.methods.methodStackCopy(selector)
 
 proc methodStack*[A, R](
@@ -3283,6 +3346,20 @@ when sigilsClosuresEnabled:
   ): SelectorMethod =
     selectorMethod(selector, blk)
 
+proc putLocalMethod(obj: DynamicAgent, selector: SigilName,
+    fn: DynamicMethod) {.inline.} =
+  if obj.protocolMethods.len != 0:
+    obj.protocolMethods.del(selector)
+  obj.methods.putMethodStack(selector, @[fn])
+
+proc pushLocalMethod(obj: DynamicAgent, selector: SigilName,
+    fn: DynamicMethod): int =
+  let previous = obj.protocolMethods.getOrDefault(selector)
+  if not previous.isNil:
+    obj.methods.putMethodStack(selector, @[DynamicMethod(previous)])
+    obj.protocolMethods.del(selector)
+  obj.methods.pushMethodStack(selector, fn)
+
 proc addMethod*[A, R](
     obj: DynamicAgent,
     selector: Selector[A, R],
@@ -3291,7 +3368,7 @@ proc addMethod*[A, R](
   ## Add a method only when the object does not already handle the selector.
   if not obj.localMethod(selector.name).isNil:
     return false
-  obj.methods.putMethodStack(selector.name, @[fn])
+  obj.putLocalMethod(selector.name, fn)
   result = true
 
 when sigilsClosuresEnabled:
@@ -3311,7 +3388,7 @@ proc addMethods*(obj: DynamicAgent, methods: openArray[SelectorMethod]): bool {.
       return false
 
   for binding in methods:
-    obj.methods.putMethodStack(binding.selector, @[binding.implementation])
+    obj.putLocalMethod(binding.selector, binding.implementation)
   result = true
 
 proc replaceMethod*[A, R](
@@ -3320,7 +3397,8 @@ proc replaceMethod*[A, R](
     fn: DynamicMethod,
 ): DynamicMethod {.discardable.} =
   ## Replace the local implementation and return the previous top method, if any.
-  obj.methods.replaceMethodStack(selector.name, @[fn])
+  result = obj.localMethod(selector)
+  obj.putLocalMethod(selector.name, fn)
 
 when sigilsClosuresEnabled:
   template replaceMethod*[A, R](
@@ -3338,12 +3416,16 @@ proc replaceMethods*(
   for binding in methods:
     result.add obj.localMethod(binding.selector)
   for binding in methods:
-    obj.methods.putMethodStack(binding.selector, @[binding.implementation])
+    obj.putLocalMethod(binding.selector, binding.implementation)
 
 proc removeMethod*(obj: DynamicAgent, selector: SigilName): DynamicMethod {.
     discardable.} =
   ## Remove local methods for a selector and return the previous top method.
   if not obj.isNil:
+    result = obj.protocolMethods.getOrDefault(selector)
+    if not result.isNil:
+      obj.protocolMethods.del(selector)
+      return
     result = obj.methods.removeMethodStack(selector)
 
 proc removeMethod*[A, R](
@@ -3399,8 +3481,7 @@ proc pushMethods*(
     result.add SwizzleToken(
       owner: obj.unsafeWeakRef(),
       selector: binding.selector,
-      depth: obj.methods.pushMethodStack(binding.selector,
-          binding.implementation),
+      depth: obj.pushLocalMethod(binding.selector, binding.implementation),
     )
 
 proc pushMethods*(
@@ -3416,6 +3497,37 @@ proc replaceMethods*(
 ): seq[DynamicMethod] {.discardable.} =
   ## Replace methods from a reusable protocol implementation, then adopt its protocol.
   result = obj.replaceMethods(implementation.protocol, implementation.methods)
+  obj.installProtocolObservers(implementation.observers)
+
+proc installCachedProtocol(obj: DynamicAgent, cache: var CachedProtocol) =
+  let implementation {.cursor.} = cache.implementation
+  if obj.isNil:
+    discard obj.replaceMethods(implementation)
+    return
+  if not obj.canConformTo(implementation.protocol, implementation.methods):
+    raiseProtocolConformanceError(implementation.protocol,
+      obj.missingRequirements(implementation.protocol,
+          implementation.methods))
+
+  if obj.methods.hasMethodStacks:
+    for binding in implementation.methods:
+      discard obj.methods.removeMethodStack(binding.selector)
+
+  if cache.methods.len != 0:
+    if obj.protocolMethods.len == 0:
+      obj.protocolMethods = cache.methods
+    else:
+      let composition = cache.composition.load()
+      if composition.previousMethods == obj.protocolMethods:
+        obj.protocolMethods = composition.mergedMethods
+      else:
+        let previous = obj.protocolMethods
+        for selector, fn in cache.methods.pairs:
+          obj.protocolMethods[selector] = fn
+        cache.composition.store(ProtocolComposition(
+          previousMethods: previous, mergedMethods: obj.protocolMethods))
+
+  discard obj.adopt(implementation.protocol)
   obj.installProtocolObservers(implementation.observers)
 
 proc removeMethods*(
@@ -3441,14 +3553,38 @@ proc withProtocol*[T: DynamicAgent](
   discard obj.replaceMethods(implementation)
   result = obj
 
+template withCachedFactory(obj: typed, cache: var CachedProtocol,
+    factoryCall: untyped): untyped =
+  block:
+    block install:
+      if cache.state.load(moAcquire) != ProtocolCacheState.Ready:
+        var implementation = factoryCall
+        if not cache.cacheProtocol(implementation):
+          discard obj.replaceMethods(implementation)
+          break install
+      obj.installCachedProtocol(cache)
+    obj
+
+macro withProtocolFactory(obj, factoryCall: typed): untyped =
+  # Use the cache attached to the resolved factory, including inherited overloads.
+  if factoryCall.kind == nnkCall and factoryCall[0].kind == nnkSym:
+    let factory = factoryCall[0].getImpl()
+    if factory.kind == nnkProcDef:
+      let cachePragma = bindSym"protocolCache"
+      for pragma in factory.pragma:
+        if pragma.kind == nnkExprColonExpr and pragma[0] == cachePragma:
+          return newCall(bindSym"withCachedFactory", obj, pragma[1], factoryCall)
+  result = quote do:
+    `obj`.withProtocol(`factoryCall`)
+
 proc withProtocol*[T: DynamicAgent, P](obj: T, _: typedesc[
     P]): T {.discardable.} =
   ## Replace methods from a named protocol implementation and return the object.
-  result = obj.withProtocol(P.init())
+  result = withProtocolFactory(obj, P.init())
 
 proc withProto*[T: DynamicAgent](obj: T): T {.discardable.} =
   ## Replace methods with the default protocol implementation and return the object.
-  result = obj.withProtocol(T.proto())
+  result = withProtocolFactory(obj, T.proto())
 
 proc objectConstructorArg(arg: NimNode): NimNode =
   if arg.kind == nnkExprEqExpr:
@@ -3493,7 +3629,7 @@ proc pushMethod*[A, R](
   result = SwizzleToken(
     owner: obj.unsafeWeakRef(),
     selector: selectorName,
-    depth: obj.methods.pushMethodStack(selectorName, fn),
+    depth: obj.pushLocalMethod(selectorName, fn),
   )
 
 proc pushMethod*[A, R](
