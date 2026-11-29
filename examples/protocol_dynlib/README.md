@@ -1,7 +1,7 @@
 # A Sigils protocol exported by a dynamic library
 
-The producer implements `CounterProtocol` and calls `exportProtocols` to make
-the contract available in its generated bindings. The consumer imports the
+The producer implements `CounterProtocol` and publishes it through two Nim
+facades. Binny projects the shared contract into both bindings. The consumer imports the
 generated `counter` module, sends `increment` to a counter supplied by the
 library, and connects an observer to the counter's `changed` signal.
 It also installs a second named implementation through its published factory.

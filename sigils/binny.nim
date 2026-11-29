@@ -12,14 +12,6 @@ template protocolSignalSource*(T: typedesc): typedesc =
   else:
     DynamicAgent
 
-macro exportProtocols*(protocols: varargs[typed]): untyped =
-  ## Emit these protocol contracts in the generated header for this module.
-  when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
-    let names = newStmtList()
-    for symbol in protocols:
-      names.add symbol
-    result = newCall(bindSym"nativeNim", newStmtList(newCall(ident"project", names)))
-
 macro exportProtocolImplementation*(variant: typedesc,
     factory: proc(): ProtocolImplementation): untyped =
   ## Expose one named implementation through an exported native factory.

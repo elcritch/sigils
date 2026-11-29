@@ -1,8 +1,9 @@
 ## 0.39.0
 
-- Add the optional `binny` feature. A native library facade can export plain
-  Sigils protocol contracts with `exportProtocols`, including their signals,
-  and named implementations with `exportProtocolImplementation`.
+- Add the optional `binny` feature. Native bindings project the Sigils
+  protocol contracts published by each facade, including their signals.
+  Expose a named implementation through a native factory with
+  `exportProtocolImplementation`.
 
 ## 0.38.1
 

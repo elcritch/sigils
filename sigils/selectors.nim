@@ -2,6 +2,7 @@ import std/[atomics, macros, options, strutils]
 import thetos/[atom, triemap]
 
 when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
+  import std/sequtils
   import binny/native_dynlib/declarations
 
 import agents
@@ -2099,6 +2100,82 @@ proc splitProtocolBody(body: NimNode): tuple[body: NimNode,
     else:
       result.body.add section.copyNimTree()
 
+when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
+  proc nativeProtocolType(node: NimNode, types: var seq[NimNode]): NimNode =
+    result = node.copyNimTree()
+    case node.kind
+    of nnkIdent, nnkSym, nnkAccQuoted, nnkDotExpr:
+      if not types.anyIt(it.repr == node.repr):
+        types.add node.copyNimTree()
+      if node.kind == nnkDotExpr:
+        result = node[1].copyNimTree()
+    of nnkBracketExpr:
+      if node[0].kind == nnkDotExpr:
+        result[0] = node[0][1].copyNimTree()
+      if not node[0].eqIdent("range"):
+        for i in (if node[0].eqIdent("array"): 2 else: 1) ..< node.len:
+          result[i] = nativeProtocolType(node[i], types)
+    of nnkIdentDefs:
+      result[^2] = nativeProtocolType(node[^2], types)
+    of nnkVarTy, nnkRefTy, nnkPtrTy, nnkDistinctTy:
+      result[0] = nativeProtocolType(node[0], types)
+    of nnkFormalParams, nnkTupleTy, nnkTupleConstr:
+      for i in 0 ..< node.len:
+        result[i] = nativeProtocolType(node[i], types)
+    of nnkProcTy:
+      result[0] = nativeProtocolType(node[0], types)
+    of nnkCall, nnkCommand:
+      if node.len == 2 and (node[0].eqIdent("sink") or node[0].eqIdent("lent") or
+          node[0].eqIdent("owned")):
+        result[1] = nativeProtocolType(node[1], types)
+    else:
+      discard
+
+  proc nativeProtocolRegistration(name, body: NimNode, inherited: openArray[NimNode],
+      receiverBound: bool, selectorScope: SelectorScope,
+      setterStyle: ProtocolSetterStyle): NimNode =
+    let clientBody = newStmtList()
+    var signatureTypes: seq[NimNode]
+    for section in body:
+      let property = section.protocolProperty()
+      if property.found:
+        # Expand the property as requirements without exposing its backing field.
+        var prop = property.prop
+        prop.valueType = nativeProtocolType(prop.valueType, signatureTypes)
+        clientBody.add propertyMethods(prop, setterStyle)
+      elif section.kind == nnkCommentStmt:
+        clientBody.add section.copyNimTree()
+      else:
+        let declaration = section.copyNimTree()
+        if receiverBound and (section.kind == nnkMethodDef or section.procIsSlot):
+          declaration.params.del(1)
+          declaration[6] = newEmptyNode()
+        declaration[3] = nativeProtocolType(declaration.params, signatureTypes)
+        if declaration.procIsSignal:
+          let sourceType = declaration.params[1][1]
+          declaration.params[1][1] = newCall(ident"protocolSignalSource", sourceType)
+        clientBody.add declaration
+    let symbol = ident(selectorIdentName(name))
+    result = newCall(bindSym"registerPublicNativeNim", symbol)
+    for parent in inherited:
+      result.add parent.copyNimTree()
+      let clientParent = if parent.kind == nnkDotExpr: parent[1] else: parent
+      clientBody.add newCall(ident"includes", clientParent.copyNimTree())
+    for signatureType in signatureTypes:
+      result.add signatureType
+    var clientName = name.copyNimTree()
+    let options = nnkPragma.newTree()
+    if selectorScope == selectorScopeProtocol:
+      options.add nnkExprColonExpr.newTree(ident"selectorScope", ident"protocol")
+    if setterStyle == setterStyleNim:
+      options.add nnkExprColonExpr.newTree(ident"setterStyle", ident"nim")
+    if options.len > 0:
+      clientName = nnkPragmaExpr.newTree(clientName, options)
+    let imports = quote do:
+      import sigils/[core, selectors]
+      from sigils/binny import protocolSignalSource
+    result.add newStmtList(imports, newCall(ident"protocol", clientName, clientBody))
+
 proc protocolDeclaration(
     name: NimNode,
     body: NimNode,
@@ -2542,6 +2619,9 @@ proc protocolDeclaration(
     declaration[0][0] = protocolIdent
     declaration[0][2] = protocolCall
     result.add declaration
+  when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
+    result.add nativeProtocolRegistration(name, split.body, allInherited,
+        not receiver.isNil, selectorScope, setterStyle)
 
 proc implementProtocolForReceiver(
     protocol: NimNode,
@@ -2616,19 +2696,8 @@ macro protocol*(name: untyped, body: untyped): untyped =
         selectorScope = parsed.selectorScope, setterStyle = parsed.setterStyle)
 
   let parsed = protocolNameAndOptions(name)
-  result = protocolDeclaration(parsed.name, body, selectorScope = parsed.selectorScope,
+  protocolDeclaration(parsed.name, body, selectorScope = parsed.selectorScope,
       setterStyle = parsed.setterStyle)
-  when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
-    let clientBody = body.copyNimTree()
-    for member in clientBody:
-      if member.procIsSignal:
-        let sourceType = member.params[1][1]
-        member.params[1][1] = newCall(ident"protocolSignalSource", sourceType)
-    let imports = quote do:
-      import sigils/[core, selectors]
-      from sigils/binny import protocolSignalSource
-    let declaration = newStmtList(imports, newCall(ident"protocol", name.copyNimTree(), clientBody))
-    result.add newCall(bindSym"registerNativeNim", ident(selectorIdentName(parsed.name)), declaration)
 
 macro protocol*(name: untyped, receiver: untyped, body: untyped): untyped =
   ## Declare a protocol and its default implementation for a receiver type.

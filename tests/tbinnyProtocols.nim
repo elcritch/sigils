@@ -8,8 +8,6 @@ type
 protocol LocalProtocol:
   method localValue(): int
 
-exportProtocols(LocalProtocol)
-
 suite "Binny protocol facade":
   test "generated signals retain known agent subtypes":
     check protocolSignalSource(LocalAgent) is LocalAgent
@@ -17,5 +15,5 @@ suite "Binny protocol facade":
   test "opaque signal sources use DynamicAgent":
     check protocolSignalSource(OpaqueHandle) is DynamicAgent
 
-  test "exportProtocols leaves the local contract available":
+  test "the local contract remains available with the optional module imported":
     check LocalProtocol.requirements.len == 1

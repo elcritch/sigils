@@ -1,11 +1,16 @@
 import sigils/[binny, core, selectors]
 import ./counterprotocol
-export counterprotocol
+import ./alternate
+export counterprotocol except HiddenCounterProtocol, hiddenValue
 
 protocol Counting of CounterProtocol:
   method increment(self: Counter, amount: int): int =
     self.value += amount
     emit self.changed(self.value)
+    self.value
+
+  method adjust(self: Counter, adjustment: CounterAdjustment): int =
+    self.value += adjustment.amount
     self.value
 
 protocol CountingByTens of CounterProtocol:
@@ -19,5 +24,7 @@ proc countingByTensImplementation*(): ProtocolImplementation =
 proc newCounter*(): DynamicAgent =
   Counter().withProtocol(Counting)
 
-exportProtocols(CounterProtocol)
+proc newCounterSettings*(): DynamicAgent =
+  Counter().withProto()
+
 exportProtocolImplementation(CountingByTens, countingByTensImplementation)

@@ -1,7 +1,10 @@
 {
-  "bindingModules": {"counter": ["producer.nim"]},
+  "bindingModules": {
+    "counter": ["producer.nim"],
+    "counter_contract": ["alternate.nim"]
+  },
   "includeProcs": [
-    {"source": "producer.nim", "name": "newCounter"},
+    {"source": "producer.nim", "name": "newCounter*"},
     {"source": "producer.nim", "name": "countingByTensImplementation"}
   ],
   "typeImports": [
