@@ -328,8 +328,9 @@ doAssert controller.hasAdopted(TextFieldDelegate)
 ```
 
 Applications can replace a named implementation before library code calls
-`withProtocol`. The replacement must implement the same protocol and accept
-the same receivers.
+`withProtocol`. Both variants must refer to the same immutable protocol
+binding, which can be named through `let` aliases. The replacement must
+accept the same receivers.
 
 ```nim
 protocol AppTextField of TextFieldDelegate:

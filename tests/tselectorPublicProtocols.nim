@@ -5,15 +5,29 @@ import sigils/core
 import sigils/selectors
 import sigils/signals
 
-protocol AppCaptionImplementation of PublicCaptionedViewProtocol:
+let
+  captionContract = PublicCaptionedViewProtocol
+  appCaptionContract = captionContract
+
+protocol AppCaptionImplementation of appCaptionContract:
   method currentCaption(self: PublicView): string = "[" & self.caption & "]"
 
 protocol AppWindowImplementation of PublicWindowLifecycleProtocol:
   method windowShouldClose(self: PublicWindow): bool = true
 
+var runtimeCaptionContract = PublicCaptionedViewProtocol
+
+protocol RuntimeCaptionImplementation of runtimeCaptionContract:
+  method currentCaption(self: PublicView): string = self.caption
+
+protocol SecondRuntimeCaptionImplementation of runtimeCaptionContract:
+  method currentCaption(self: PublicView): string = "[" & self.caption & "]"
+
 static:
   doAssert not compiles(overrideProtocol(PublicCaptionImplementation,
     AppWindowImplementation))
+  doAssert not compiles(overrideProtocol(RuntimeCaptionImplementation,
+    SecondRuntimeCaptionImplementation))
 
 suite "public selector protocols":
   test "protocol summaries appear on generated documentation entries":
@@ -102,9 +116,13 @@ suite "public selector protocols":
     view.rememberCaption("new")
     check view.currentCaption() == "new"
 
-  test "applications can override a library's protocol installation":
+  test "applications can override a library's protocol installation through an alias":
     overrideProtocol(PublicCaptionImplementation, AppCaptionImplementation)
     defer:
       clearProtocolOverride(PublicCaptionImplementation)
 
     check newCaptionView("app").currentCaption() == "[app]"
+
+  test "named implementations can still install a runtime protocol directly":
+    let view = PublicView(caption: "runtime").withProtocol(RuntimeCaptionImplementation)
+    check view.currentCaption() == "runtime"

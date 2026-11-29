@@ -3598,10 +3598,24 @@ macro withProtocolFactory(obj, factoryCall: typed): untyped =
   result = quote do:
     `obj`.withProtocol(`factoryCall`)
 
+proc isImmutableProtocolBinding(contract: NimNode): bool =
+  contract.kind == nnkSym and contract.symKind in {nskLet, nskConst}
+
 proc requireProtocolContract(factoryCall: NimNode): NimNode =
   result = protocolFactoryPragma(factoryCall, bindSym"protocolContract")
   if result.isNil:
     error("protocol overrides require a named protocol implementation", factoryCall)
+  if not result.isImmutableProtocolBinding:
+    error("protocol overrides require an immutable protocol binding", factoryCall)
+
+  # Follow aliases between immutable bindings. A let initialized from a
+  # mutable value has its own identity because it takes a snapshot.
+  while result.symKind == nskLet:
+    let definition = result.getImpl()
+    if definition.kind != nnkIdentDefs or not definition[
+        ^1].isImmutableProtocolBinding:
+      break
+    result = definition[^1]
 
 macro setProtocolOverride(original, replacement: typed): untyped =
   if requireProtocolContract(original) != requireProtocolContract(replacement):
@@ -3628,6 +3642,7 @@ proc overrideProtocol*[Original, Replacement](
 ) =
   ## Select a replacement for subsequent withProtocol(original) calls process-wide.
   ## Both variants must implement the same protocol and support the same receivers.
+  ## The protocol can be named through an immutable alias.
   ## The replacement is installed directly, using its own generated cache.
   setProtocolOverride(Original.init(), Replacement.init())
 
