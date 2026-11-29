@@ -1,6 +1,6 @@
 import sigils/[binny, core, selectors]
 import ./counterprotocol
-import ./alternate
+from ./alternate import nil
 export counterprotocol except HiddenCounterProtocol, hiddenValue
 
 protocol Counting of CounterProtocol:

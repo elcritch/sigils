@@ -5,3 +5,4 @@ type CounterAdjustment* = object
 
 protocol CounterDetails:
   method tracksChanges*(): bool {.optional.}
+  proc resetRequested*(source: DynamicAgent) {.signal.}

@@ -326,8 +326,14 @@ The consumer imports the generated facade for the protocol, its selectors, and
 its signals. A shared agent type keeps its concrete signal source type. A signal
 on an opaque handle is exposed through `DynamicAgent`. Receiver-bound
 declarations provide the same contract to consumers, with selector and slot
-implementations supplied by the producer. Consumers can also implement that contract on
-their own agent types. [Runnable native library example](https://github.com/elcritch/sigils/tree/main/examples/protocol_dynlib)
+implementations supplied by the producer. Consumers can also implement that
+contract on their own agent types.
+
+Use normal Nim exports to decide which protocol names a facade publishes.
+Inherited contracts and signature types stay available to the generated
+declaration, even when the facade keeps their names private. Use Binny's
+`typeImports` for shared types declared in a module that the consumer imports.
+[Runnable native library example](https://github.com/elcritch/sigils/tree/main/examples/protocol_dynlib)
 
 To expose one named implementation, select a native factory returning
 `ProtocolImplementation` in Binny's `includeProcs` and project that factory

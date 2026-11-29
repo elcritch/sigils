@@ -2139,10 +2139,10 @@ when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
     for section in body:
       let property = section.protocolProperty()
       if property.found:
-        # Expand the property as requirements without exposing its backing field.
-        var prop = property.prop
-        prop.valueType = nativeProtocolType(prop.valueType, signatureTypes)
-        clientBody.add propertyMethods(prop, setterStyle)
+        let prop = property.prop
+        let valueType = nativeProtocolType(prop.valueType, signatureTypes)
+        clientBody.add nnkCommand.newTree(ident"property",
+            nnkInfix.newTree(ident"->", prop.name, valueType))
       elif section.kind == nnkCommentStmt:
         clientBody.add section.copyNimTree()
       else:

@@ -10,14 +10,15 @@ protocol CounterProtocol:
   method adjust*(adjustment: parts.CounterAdjustment): int {.optional.}
   proc changed*(counter: Counter, value: int) {.signal.}
 
-protocol CounterSettings {.selectorScope: protocol, setterStyle: nim.} from Counter:
+protocol CounterSettings {.selectorScope: protocol,
+    setterStyle: nim.} from Counter:
   includes parts.CounterDetails
   property retainedValue -> int {.field: value.}
 
   method description*(self: Counter): string =
     $self.value
 
-  proc clearValue*(self: Counter) {.slot.} =
+  proc clearValue*(self: Counter) {.slotFor: resetRequested.} =
     self.value = 0
 
 protocol HiddenCounterProtocol:

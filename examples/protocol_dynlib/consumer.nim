@@ -19,7 +19,8 @@ let b = newCounter().withProtocol(CountingByTens)
 let observer = Observer()
 connect(a, changed, observer, record)
 doAssert a.hasAdopted(CounterProtocol)
-doAssert unsafeAddr(counter.CounterProtocol) == unsafeAddr(contract.CounterProtocol)
+doAssert unsafeAddr(counter.CounterProtocol) == unsafeAddr(
+    contract.CounterProtocol)
 doAssert a.increment(2) == 2
 doAssert observer.value == 2
 doAssert a.increment(3) == 5

@@ -1,9 +1,9 @@
 # A Sigils protocol exported by a dynamic library
 
 The producer implements `CounterProtocol` and publishes it through two Nim
-facades. Binny projects the shared contract into both bindings. The consumer imports the
-generated `counter` module, sends `increment` to a counter supplied by the
-library, and connects an observer to the counter's `changed` signal.
+facades. Binny projects the shared contract into both bindings. The consumer
+imports `counter`, sends `increment` to a counter supplied by the library, and
+connects an observer to the counter's `changed` signal.
 It also installs a second named implementation through its published factory.
 
 [Protocol](counterprotocol.nim) · [Producer](producer.nim) · [Consumer](consumer.nim)
@@ -31,7 +31,7 @@ export BINNY_PATH
 nim --path:"$BINNY_PATH" testDynlib
 ```
 
-The task builds the library and runs a separate consumer. It checks protocol
-adoption, repeated sends, independent counter state, named implementation
-installation, and signal delivery across the library boundary. Both builds use
-ARC and `-d:useMalloc`.
+The task builds the library and runs a separate consumer. It checks the shared
+contract's identity in both facades, private contracts, a receiver-bound
+property, signal delivery, and installation of the named implementation.
+Both builds use ARC and `-d:useMalloc`.
