@@ -357,14 +357,19 @@ proc asAgent*[T: Agent](obj: WeakRef[T]): WeakRef[Agent] =
 proc asAgent*[T: Agent](obj: T): Agent =
   result = obj
 
-proc signalAgent*[T](obj: T): Agent {.inline.} =
-  ## Resolve an agent or its opaque native reference for signal delivery.
-  when T is Agent:
-    result = obj
+proc nativeSignalAgent[T](obj: T): Agent {.inline.} =
+  let nativeRef = RootRef(obj)
+  if not nativeRef.isNil:
+    if not (nativeRef of Agent):
+      raise newException(ObjectConversionDefect, "expected a Sigils agent")
+    result = Agent(nativeRef)
+
+template signalAgent*(obj: typed): untyped =
+  ## Use an agent directly or resolve the opaque reference to that agent.
+  when typeof(obj) is Agent:
+    obj
   else:
-    let nativeRef = RootRef(obj)
-    if not nativeRef.isNil:
-      result = Agent(nativeRef)
+    nativeSignalAgent(obj)
 
 method hasSubscription*(
     obj: Agent, sig: SigilName

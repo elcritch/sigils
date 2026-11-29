@@ -2199,7 +2199,7 @@ template observeNativeReceiver(
     disconnect: static bool, localSlots: untyped,
 ) =
   when compiles(signalAgent(source)) and compiles(signalAgent(observer)):
-    let targetAgent = signalAgent(observer)
+    let targetAgent: Agent = signalAgent(observer)
     if targetAgent of DynamicAgent and updateProtocolObservers(
         signalAgent(source), DynamicAgent(targetAgent), protocol, disconnect, true):
       discard

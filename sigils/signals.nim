@@ -110,8 +110,9 @@ template connect*[T; A, B: SignalEndpoint](
     connect(a, valueChanged, b, setValue)
     emit a.valueChanged(137) #=> prints "setValue! 137"
 
-  checkSignalTypes(a, signal, b, slot, acceptVoidSlot)
-  signalAgent(a).addSubscription(signalName(signal), signalAgent(b), slot)
+  block:
+    checkSignalTypes(a, signal, b, slot, acceptVoidSlot)
+    signalAgent(a).addSubscription(signalName(signal), signalAgent(b), slot)
 
 template connect*[A, B: SignalEndpoint](
     a: A,
@@ -139,7 +140,7 @@ template connect*[A, B: SignalEndpoint](
       sourceAgent.updateSubscriptionDelivery(
         signalName(signal),
         Subscription(
-          tgt: targetAgent.unsafeWeakRef(),
+          tgt: targetAgent.unsafeWeakRef().toKind(Agent),
           packedSlot: packedAgentSlot,
           directSlot: directAgentSlot,
           directSlotClone: `slot`(LocalSignalTypes, typeof(b),
@@ -186,7 +187,8 @@ template disconnect*[T; A, B: SignalEndpoint](
     acceptVoidSlot: static bool = false,
 ): void =
   ## disconnect
-  signalAgent(a).delSubscription(signalName(signal), signalAgent(b), slot)
+  block:
+    signalAgent(a).delSubscription(signalName(signal), signalAgent(b), slot)
 
 template disconnect*[A, B: SignalEndpoint](
     a: A,
@@ -195,8 +197,9 @@ template disconnect*[A, B: SignalEndpoint](
     slot: untyped,
 ): void =
   ## disconnect
-  let agentSlot = `slot`(typeof(b))
-  signalAgent(a).delSubscription(signalName(signal), signalAgent(b), agentSlot)
+  block:
+    let agentSlot = `slot`(typeof(b))
+    signalAgent(a).delSubscription(signalName(signal), signalAgent(b), agentSlot)
 
 template disconnect*[A, B: SignalEndpoint](
     a: A,
@@ -204,4 +207,5 @@ template disconnect*[A, B: SignalEndpoint](
     b: B,
 ): void =
   ## disconnect
-  signalAgent(a).delSubscription(signalName(signal), signalAgent(b), nil)
+  block:
+    signalAgent(a).delSubscription(signalName(signal), signalAgent(b), nil)
