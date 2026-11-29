@@ -26,7 +26,8 @@ doAssert observer.value == 2
 doAssert a.increment(3) == 5
 doAssert b.increment(7) == 70
 doAssert observer.value == 5
-doAssert a.adjust(CounterAdjustment(amount: 3)) == 8
+let adjusted = a.adjust(@[CounterAdjustment(amount: 3), CounterAdjustment(amount: 1)])
+doAssert adjusted.get().amount == 9
 
 let settings = newCounterSettings()
 settings.retainedValue = 24

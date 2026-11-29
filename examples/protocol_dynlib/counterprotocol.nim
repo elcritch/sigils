@@ -1,3 +1,4 @@
+import std/options as opt
 import sigils/selectors
 import ./counterparts as parts
 export parts.CounterAdjustment
@@ -7,7 +8,8 @@ type Counter* = ref object of DynamicAgent
 
 protocol CounterProtocol:
   method increment*(amount: int): int
-  method adjust*(adjustment: parts.CounterAdjustment): int {.optional.}
+  method adjust*(adjustments: seq[parts.CounterAdjustment]): opt.Option[
+      parts.CounterAdjustment] {.optional.}
   proc changed*(counter: Counter, value: int) {.signal.}
 
 protocol CounterSettings {.selectorScope: protocol,

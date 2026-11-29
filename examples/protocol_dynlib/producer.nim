@@ -9,9 +9,11 @@ protocol Counting of CounterProtocol:
     emit self.changed(self.value)
     self.value
 
-  method adjust(self: Counter, adjustment: CounterAdjustment): int =
-    self.value += adjustment.amount
-    self.value
+  method adjust(self: Counter, adjustments: seq[CounterAdjustment]):
+      Option[CounterAdjustment] =
+    for adjustment in adjustments:
+      self.value += adjustment.amount
+    some(CounterAdjustment(amount: self.value))
 
 protocol CountingByTens of CounterProtocol:
   method increment(self: Counter, amount: int): int =
