@@ -1,3 +1,8 @@
+## 0.39.0
+
+- Add the optional `binny` feature. A native library facade can export plain
+  Sigils protocol contracts with `exportProtocols`, including their signals.
+
 ## 0.38.1
 
 - Add `overrideProtocol` and `clearProtocolOverride` to select which named

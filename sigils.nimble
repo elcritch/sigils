@@ -1,4 +1,4 @@
-version = "0.38.1"
+version = "0.39.0"
 author = "Jaremy Creechley"
 description = "A slot and signals implementation for the Nim programming language"
 license = "MIT"
@@ -15,6 +15,9 @@ feature "sigNameAsString":
 
 feature "closures":
   discard
+
+feature "binny":
+  requires "gh:elcritch/binny >= 0.9.0"
 
 feature "cbor":
   requires "cborious"

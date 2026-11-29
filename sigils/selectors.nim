@@ -1,6 +1,9 @@
 import std/[atomics, macros, options, strutils]
 import thetos/[atom, triemap]
 
+when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
+  import binny/native_dynlib/declarations
+
 import agents
 import private/selectorcalls
 import selectorMethodStores
@@ -2613,8 +2616,19 @@ macro protocol*(name: untyped, body: untyped): untyped =
         selectorScope = parsed.selectorScope, setterStyle = parsed.setterStyle)
 
   let parsed = protocolNameAndOptions(name)
-  protocolDeclaration(parsed.name, body, selectorScope = parsed.selectorScope,
+  result = protocolDeclaration(parsed.name, body, selectorScope = parsed.selectorScope,
       setterStyle = parsed.setterStyle)
+  when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
+    let clientBody = body.copyNimTree()
+    for member in clientBody:
+      if member.procIsSignal:
+        let sourceType = member.params[1][1]
+        member.params[1][1] = newCall(ident"protocolSignalSource", sourceType)
+    let imports = quote do:
+      import sigils/[core, selectors]
+      from sigils/binny import protocolSignalSource
+    let declaration = newStmtList(imports, newCall(ident"protocol", name.copyNimTree(), clientBody))
+    result.add newCall(bindSym"registerNativeNim", ident(selectorIdentName(parsed.name)), declaration)
 
 macro protocol*(name: untyped, receiver: untyped, body: untyped): untyped =
   ## Declare a protocol and its default implementation for a receiver type.
