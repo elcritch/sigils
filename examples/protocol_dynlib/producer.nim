@@ -1,13 +1,14 @@
-import sigils/selectors
+import sigils/[binny, core, selectors]
 import ./counterprotocol
-
-type Counter = ref object of DynamicAgent
-  value: int
+export counterprotocol
 
 protocol Counting of CounterProtocol:
   method increment(self: Counter, amount: int): int =
     self.value += amount
+    emit self.changed(self.value)
     self.value
 
 proc newCounter*(): DynamicAgent =
   Counter().withProtocol(Counting)
+
+exportProtocols(CounterProtocol)

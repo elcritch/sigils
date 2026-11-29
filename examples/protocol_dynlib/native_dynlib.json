@@ -1,4 +1,6 @@
 {
+  "bindingModules": {"counter": ["producer.nim"]},
   "includeProcs": [{"source": "producer.nim", "name": "newCounter"}],
-  "typeImports": [{"name": "DynamicAgent", "module": "sigils/selectors"}]
+  "typeImports": [{"name": "DynamicAgent", "module": "sigils/selectors"}],
+  "opaqueTypes": [{"name": "Counter", "source": "counterprotocol.nim"}]
 }

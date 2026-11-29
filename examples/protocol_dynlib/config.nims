@@ -13,7 +13,8 @@ var nativeBuild = initNativeDynlibBuildConfig(
   bindingsPath = exampleDir / "build" / "counter_abi.nim",
 )
 nativeBuild.nimArgs = @[
-  "--mm:arc", "-d:useMalloc", "--path:" & sigilsDir, "--path:" & binnyDir,
+  "--mm:arc", "-d:useMalloc", "-d:features.sigils.binny", "--path:" & sigilsDir,
+  "--path:" & binnyDir,
 ]
 
 task producer, "Build the counter library and bindings":
@@ -22,5 +23,6 @@ task producer, "Build the counter library and bindings":
 task testDynlib, "Build the library and run a separate protocol consumer":
   nativeBuild.buildNativeDynlibAndBindings()
   let args = @[nativeBuild.compiler, "c", "-r"] & nativeBuild.nimArgs &
-    @["--out:" & exampleDir / "build" / "consumer", exampleDir / "consumer.nim"]
+    @["--path:" & exampleDir / "build", "--out:" & exampleDir / "build" / "consumer",
+      exampleDir / "consumer.nim"]
   exec quoteShellCommand(args)
