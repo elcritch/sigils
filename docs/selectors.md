@@ -328,6 +328,18 @@ on an opaque handle is exposed through `DynamicAgent`. The producer installs
 the implementation, and consumers can also implement the generated contract on
 their own agent types. [Runnable native library example](../examples/protocol_dynlib/README.md)
 
+To expose one named implementation, select a native factory returning
+`ProtocolImplementation` in Binny's `includeProcs` and project that factory
+from the facade. Share `ProtocolImplementation` from `sigils/selectors` through
+Binny's `typeImports`.
+
+```nim
+exportProtocolImplementation(DefaultWindowLifecycle, defaultWindowImplementation)
+```
+
+Consumers can pass `DefaultWindowLifecycle` to `withProtocol` to install the
+implementation supplied by the library.
+
 ## Default Implementations
 
 You can package a reusable protocol implementation and install it later.

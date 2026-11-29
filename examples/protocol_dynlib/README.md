@@ -4,6 +4,7 @@ The producer implements `CounterProtocol` and calls `exportProtocols` to make
 the contract available in its generated bindings. The consumer imports the
 generated `counter` module, sends `increment` to a counter supplied by the
 library, and connects an observer to the counter's `changed` signal.
+It also installs a second named implementation through its published factory.
 
 [Protocol](counterprotocol.nim) · [Producer](producer.nim) · [Consumer](consumer.nim)
 
@@ -31,5 +32,6 @@ nim --path:"$BINNY_PATH" testDynlib
 ```
 
 The task builds the library and runs a separate consumer. It checks protocol
-adoption, repeated sends, independent counter state, and signal delivery across
-the library boundary. Both builds use ARC and `-d:useMalloc`.
+adoption, repeated sends, independent counter state, named implementation
+installation, and signal delivery across the library boundary. Both builds use
+ARC and `-d:useMalloc`.

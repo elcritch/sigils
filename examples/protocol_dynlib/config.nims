@@ -13,7 +13,7 @@ var nativeBuild = initNativeDynlibBuildConfig(
   bindingsPath = exampleDir / "build" / "counter_abi.nim",
 )
 nativeBuild.nimArgs = @[
-  "--mm:arc", "-d:useMalloc", "-d:features.sigils.binny", "--path:" & sigilsDir,
+  "--mm:arc", "--mangle:nim", "-d:useMalloc", "-d:features.sigils.binny", "--path:" & sigilsDir,
   "--path:" & binnyDir,
 ]
 
