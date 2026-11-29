@@ -327,12 +327,17 @@ its signals. A shared agent type keeps its concrete signal source type. A signal
 on an opaque handle is exposed through `DynamicAgent`. Receiver-bound
 declarations provide the same contract to consumers, with selector and slot
 implementations supplied by the producer. Consumers can also implement that
-contract on their own agent types.
+contract on their own agent types. For a receiver installed with `withProto`,
+`connectProtocol` and `disconnectProtocol` use the observer bindings installed by
+the producer. Pass an agent or an opaque handle with a shared agent base so
+that the generated bindings can upcast it.
 
-Use normal Nim exports to decide which protocol names a facade publishes.
-Inherited contracts and signature types stay available to the generated
-declaration, even when the facade keeps their names private. Use Binny's
-`typeImports` for shared types declared in a module that the consumer imports.
+Use normal Nim exports to decide which protocol names a facade publishes. Each
+exported descriptor exposes its complete contract, including selectors and
+signals. Exclude the descriptor itself to keep that contract private. Inherited
+contracts and signature types stay available to the generated declaration,
+even when the facade keeps their names private. Use Binny's `typeImports` for
+shared types declared in a module that the consumer imports.
 [Runnable native library example](https://github.com/elcritch/sigils/tree/main/examples/protocol_dynlib)
 
 To expose one named implementation, select a native factory returning

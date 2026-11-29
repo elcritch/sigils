@@ -33,5 +33,6 @@ nim --path:"$BINNY_PATH" testDynlib
 
 The task builds the library and runs a separate consumer. It checks the shared
 contract's identity in both facades, private contracts, a receiver-bound
-property, signal delivery, and installation of the named implementation.
+property, signal delivery, and installation of the named implementation. It
+also connects and disconnects a producer-owned slot on an opaque receiver.
 Both builds use ARC and `-d:useMalloc`.

@@ -2174,7 +2174,39 @@ when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
     let imports = quote do:
       import sigils/[core, selectors]
       from sigils/binny import protocolSignalSource
-    result.add newStmtList(imports, newCall(ident"protocol", clientName, clientBody))
+    let declaration =
+      if receiverBound: ident"nativeReceiverProtocol"
+      else: ident"protocol"
+    result.add newStmtList(imports, newCall(declaration, clientName, clientBody))
+
+proc updateProtocolObservers(
+    source: Agent, observer: DynamicAgent, protocol: SigilName,
+    disconnect, defaultOnly: static bool,
+): bool =
+  if source.isNil or observer.isNil:
+    return false
+
+  for binding in observer.protocolObservers:
+    if binding.protocol == protocol:
+      when defaultOnly:
+        # A named implementation can call the projected connector itself.
+        if binding.implementation != protocol:
+          continue
+      when disconnect:
+        binding.disconnect(source, observer)
+      else:
+        binding.connect(source, observer)
+      result = true
+
+template observeNativeReceiver(
+    source, observer: untyped, protocol: static SigilName,
+    disconnect: static bool, localSlots: untyped,
+) =
+  when compiles(updateProtocolObservers(source, observer, protocol, disconnect, true)):
+    if not updateProtocolObservers(source, observer, protocol, disconnect, true):
+      localSlots
+  else:
+    localSlots
 
 proc protocolDeclaration(
     name: NimNode,
@@ -2184,6 +2216,7 @@ proc protocolDeclaration(
     inherited: openArray[NimNode] = [],
     selectorScope = selectorScopeNone,
     setterStyle = setterStylePrefixed,
+    nativeReceiver = false,
 ): NimNode =
   let split = splitProtocolBody(body)
   var allInherited = newSeq[NimNode]()
@@ -2495,6 +2528,13 @@ proc protocolDeclaration(
     disconnectSlotBody.add quote do:
       discard
 
+  if nativeReceiver:
+    let bindingName = newCall(bindSym"toSigilName", protocolName)
+    connectBody = newStmtList(newCall(bindSym"observeNativeReceiver",
+        observerSource, observerTarget, bindingName, newLit(false), connectBody))
+    disconnectBody = newStmtList(newCall(bindSym"observeNativeReceiver",
+        observerSource, observerTarget, bindingName, newLit(true), disconnectBody))
+
   if receiver.isNil:
     result.add quote do:
       template `connectSlotName`(
@@ -2704,6 +2744,12 @@ macro protocol*(name: untyped, receiver: untyped, body: untyped): untyped =
   let parsed = protocolNameAndOptions(name)
   implementProtocolForReceiver(parsed.name, receiver, body,
       selectorScope = parsed.selectorScope, setterStyle = parsed.setterStyle)
+
+macro nativeReceiverProtocol*(name, body: untyped): untyped =
+  ## Declare a receiver-bound contract in generated native bindings.
+  let parsed = protocolNameAndOptions(name)
+  protocolDeclaration(parsed.name, body, selectorScope = parsed.selectorScope,
+      setterStyle = parsed.setterStyle, nativeReceiver = true)
 
 macro checkProtocolSlots*(receiver: untyped, protocol: untyped): untyped =
   ## Check at compile time that a receiver type exposes a protocol's slots.
@@ -3070,25 +3116,13 @@ proc connectProtocolObservers*(
     source: Agent, observer: DynamicAgent, protocol: SigilProtocol
 ): bool {.discardable.} =
   ## Connect observer-installed slots for a protocol, if the observer has any.
-  if source.isNil or observer.isNil:
-    return false
-
-  for binding in observer.protocolObservers:
-    if binding.protocol == protocol.name:
-      binding.connect(source, observer)
-      result = true
+  updateProtocolObservers(source, observer, protocol.name, false, false)
 
 proc disconnectProtocolObservers*(
     source: Agent, observer: DynamicAgent, protocol: SigilProtocol
 ): bool {.discardable.} =
   ## Disconnect observer-installed slots for a protocol, if the observer has any.
-  if source.isNil or observer.isNil:
-    return false
-
-  for binding in observer.protocolObservers:
-    if binding.protocol == protocol.name:
-      binding.disconnect(source, observer)
-      result = true
+  updateProtocolObservers(source, observer, protocol.name, true, false)
 
 proc raiseProtocolConformanceError(
     protocol: SigilProtocol, missing: openArray[ProtocolRequirement]

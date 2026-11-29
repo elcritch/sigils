@@ -5,10 +5,11 @@
   },
   "includeProcs": [
     {"source": "producer.nim", "name": "newCounter*"},
-    {"source": "producer.nim", "name": "countingByTensImplementation"}
+    {"source": "producer.nim", "name": "countingByTensImplementation"},
+    {"source": "producer.nim", "name": "requestReset"}
   ],
   "typeImports": [
-    {"name": "DynamicAgent", "module": "sigils/selectors"},
+    {"name": "DynamicAgent", "module": "sigils/selectors", "subclassable": true},
     {"name": "ProtocolImplementation", "module": "sigils/selectors"}
   ],
   "opaqueTypes": [{"name": "Counter", "source": "counterprotocol.nim"}]
