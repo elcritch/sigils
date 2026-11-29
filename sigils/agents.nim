@@ -357,6 +357,15 @@ proc asAgent*[T: Agent](obj: WeakRef[T]): WeakRef[Agent] =
 proc asAgent*[T: Agent](obj: T): Agent =
   result = obj
 
+proc signalAgent*[T](obj: T): Agent {.inline.} =
+  ## Resolve an agent or its opaque native reference for signal delivery.
+  when T is Agent:
+    result = obj
+  else:
+    let nativeRef = RootRef(obj)
+    if not nativeRef.isNil:
+      result = Agent(nativeRef)
+
 method hasSubscription*(
     obj: Agent, sig: SigilName
 ): bool {.base, gcsafe, raises: [].} =

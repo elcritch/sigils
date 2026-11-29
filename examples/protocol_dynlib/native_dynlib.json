@@ -5,6 +5,7 @@
   },
   "includeProcs": [
     {"source": "producer.nim", "name": "newCounter*"},
+    {"source": "producer.nim", "name": "newTextCounter"},
     {"source": "producer.nim", "name": "countingByTensImplementation"},
     {"source": "producer.nim", "name": "requestReset"}
   ],
@@ -12,5 +13,8 @@
     {"name": "DynamicAgent", "module": "sigils/selectors", "subclassable": true},
     {"name": "ProtocolImplementation", "module": "sigils/selectors"}
   ],
-  "opaqueTypes": [{"name": "Counter", "source": "counterprotocol.nim"}]
+  "opaqueTypes": [
+    {"name": "Counter", "source": "counterprotocol.nim"},
+    {"name": "TextCounter", "source": "counterprotocol.nim"}
+  ]
 }

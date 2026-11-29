@@ -6,11 +6,16 @@ export parts.CounterAdjustment
 type Counter* = ref object of DynamicAgent
   value*: int
 
+type TextCounter* = ref object of DynamicAgent
+
 protocol CounterProtocol:
   method increment*(amount: int): int
   method adjust*(adjustments: seq[parts.CounterAdjustment]): opt.Option[
       parts.CounterAdjustment] {.optional.}
   proc changed*(counter: Counter, value: int) {.signal.}
+
+protocol TextCounterEvents:
+  proc changed*(counter: TextCounter, value: string) {.signal.}
 
 protocol CounterSettings {.selectorScope: protocol,
     setterStyle: nim.} from Counter:

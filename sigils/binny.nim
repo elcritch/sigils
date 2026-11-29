@@ -1,16 +1,9 @@
 ## Projects protocol contracts through a Binny native-library facade.
-from ./selectors import Agent, DynamicAgent, ProtocolImplementation
+from ./selectors import ProtocolImplementation
 
 when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
   import std/macros
   import binny/native_dynlib/declarations
-
-template protocolSignalSource*(T: typedesc): typedesc =
-  ## Opaque native handles dispatch signals through the underlying agent.
-  when T is Agent:
-    T
-  else:
-    DynamicAgent
 
 macro exportProtocolImplementation*(variant: typedesc,
     factory: proc(): ProtocolImplementation): untyped =

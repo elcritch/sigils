@@ -24,11 +24,14 @@ protocol CountingByTens of CounterProtocol:
 proc countingByTensImplementation*(): ProtocolImplementation =
   CountingByTens.init()
 
-proc newCounter*(): DynamicAgent =
+proc newCounter*(): Counter =
   Counter().withProtocol(Counting)
 
 proc newCounterSettings*(): Counter =
   Counter().withProto()
+
+proc newTextCounter*(): TextCounter =
+  TextCounter()
 
 proc requestReset*(source: DynamicAgent) =
   emit source.resetRequested()

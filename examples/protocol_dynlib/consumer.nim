@@ -8,9 +8,12 @@ static:
   doAssert not declared(contract.CounterSettings)
   doAssert not declared(contract.CountingByTens)
   doAssert declared(counter.increment)
+  doAssert typeof(SignalTypes.changed(Counter)) is (int,)
+  doAssert typeof(SignalTypes.changed(TextCounter)) is (string,)
 
 type Observer = ref object of Agent
   value: int
+  text: string
 
 proc record(observer: Observer, value: int) {.slot.} =
   observer.value = value
@@ -18,8 +21,17 @@ proc record(observer: Observer, value: int) {.slot.} =
 proc clearValue(observer: Observer) {.slot.} =
   observer.value = 0
 
+proc recordText(observer: Observer, value: string) {.slot.} =
+  observer.text = value
+
+proc saveValue(observer: Counter, value: int) {.slot.} =
+  observer.retainedValue = value
+
+proc manuallyChanged(source: Observer, value: int) {.signal.}
+
 let a = newCounter()
-let b = newCounter().withProtocol(CountingByTens)
+let b: DynamicAgent = newCounter()
+discard b.withProtocol(CountingByTens)
 let observer = Observer()
 connect(a, changed, observer, record)
 doAssert a.hasAdopted(CounterProtocol)
@@ -56,3 +68,21 @@ disconnectProtocol(a, localObserver, CounterSettings)
 localObserver.value = 15
 requestReset(a)
 doAssert localObserver.value == 15
+
+connect(a, changed, settings, saveValue)
+discard a.increment(1)
+doAssert settings.retainedValue() == 10
+disconnect(a, changed, settings, saveValue)
+discard a.increment(1)
+doAssert settings.retainedValue() == 10
+
+let manualSource = Observer()
+connect(manualSource, manuallyChanged, settings, saveValue)
+emit manualSource.manuallyChanged(16)
+doAssert settings.retainedValue() == 16
+disconnect(manualSource, manuallyChanged, settings, saveValue)
+
+let textSource = newTextCounter()
+connect(textSource, changed, observer, recordText)
+emit textSource.changed("Ten")
+doAssert observer.text == "Ten"

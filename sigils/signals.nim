@@ -55,10 +55,16 @@ macro signalType*(s: untyped): auto =
 proc getAgentProcTy*[T](tp: AgentProcTy[T]): T =
   discard
 
-template checkSignalTypes*[T](
-    a: Agent,
+type
+  SignalHandle = concept value
+    value is distinct
+    RootRef(value) is RootRef
+  SignalEndpoint = Agent | SignalHandle
+
+template checkSignalTypes*[T; A: SignalEndpoint](
+    a: A,
     signal: typed,
-    b: Agent,
+    b: typed,
     slot: Signal[T],
     acceptVoidSlot: static bool = false,
 ): void =
@@ -74,16 +80,15 @@ template checkSignalTypes*[T](
     else:
       signalType = slotType # let the compiler show the type mismatches
 
-template connect*[T](
-    a: Agent,
+template connect*[T; A, B: SignalEndpoint](
+    a: A,
     signal: typed,
-    b: Agent,
+    b: B,
     slot: Signal[T],
     acceptVoidSlot: static bool = false,
 ): void =
-  ## sets up `b` to recieve events from `a`. Both `a` and `b`
-  ## must subtype `Agent`. The `signal` must be a signal proc,
-  ## while `slot` must be a slot proc.
+  ## Connect `b` to receive events from `a`. Both endpoints can be agents
+  ## or handles that can be implicitly converted to agents.
   ##
   runnableExamples:
     type
@@ -106,12 +111,12 @@ template connect*[T](
     emit a.valueChanged(137) #=> prints "setValue! 137"
 
   checkSignalTypes(a, signal, b, slot, acceptVoidSlot)
-  a.addSubscription(signalName(signal), b, slot)
+  signalAgent(a).addSubscription(signalName(signal), signalAgent(b), slot)
 
-template connect*(
-    a: Agent,
+template connect*[A, B: SignalEndpoint](
+    a: A,
     signal: typed,
-    b: Agent,
+    b: B,
     slot: untyped,
     acceptVoidSlot: static bool = false,
 ): void =
@@ -122,14 +127,16 @@ template connect*(
     else:
       nil
   checkSignalTypes(a, signal, b, packedAgentSlot, acceptVoidSlot)
-  a.addSubscription(signalName(signal), b, packedAgentSlot, directAgentSlot)
+  let sourceAgent = signalAgent(a)
+  let targetAgent = signalAgent(b)
+  sourceAgent.addSubscription(signalName(signal), targetAgent, packedAgentSlot, directAgentSlot)
   when compiles(`slot`(LocalSignalTypes, typeof(b), LocalSlotCloneInfo)):
     # Preserve the legacy virtual hook above. Only sink slots have additional
     # metadata to install; ordinary/repeated reactive connections need no scan.
-    a.updateSubscriptionDelivery(
+    sourceAgent.updateSubscriptionDelivery(
       signalName(signal),
       Subscription(
-        tgt: b.unsafeWeakRef().toKind(Agent),
+        tgt: targetAgent.unsafeWeakRef(),
         packedSlot: packedAgentSlot,
         directSlot: directAgentSlot,
         directSlotClone: `slot`(LocalSignalTypes, typeof(b),
@@ -137,61 +144,61 @@ template connect*(
       ),
     )
 
-template connected*(a: Agent, signal: typed): bool =
-  if a.hasSubscription(signalName(signal)):
+template connected*(a: SignalEndpoint, signal: typed): bool =
+  if signalAgent(a).hasSubscription(signalName(signal)):
     echo "CONNECTED: "
     true
   else:
     false
 
-template connected*(
-    a: Agent,
+template connected*[A, B: SignalEndpoint](
+    a: A,
     signal: typed,
-    b: Agent,
+    b: B,
 ): bool =
   let sn = signalName(signal).toSigilName()
-  if a.hasSubscription(sn, b):
+  if signalAgent(a).hasSubscription(sn, signalAgent(b)):
     true
   else:
     false
 
-template connected*(
-    a: Agent,
+template connected*[A, B: SignalEndpoint](
+    a: A,
     signal: typed,
-    b: Agent,
+    b: B,
     slots: untyped,
 ): bool =
   let agentSlot = `slots`(typeof(b))
   let sn = signalName(signal).toSigilName()
-  if a.hasSubscription(sn, b, agentSlot):
+  if signalAgent(a).hasSubscription(sn, signalAgent(b), agentSlot):
     true
   else:
     false
 
-template disconnect*[T](
-    a: Agent,
+template disconnect*[T; A, B: SignalEndpoint](
+    a: A,
     signal: typed,
-    b: Agent,
+    b: B,
     slot: Signal[T],
     acceptVoidSlot: static bool = false,
 ): void =
   ## disconnect
-  a.delSubscription(signalName(signal), b, slot)
+  signalAgent(a).delSubscription(signalName(signal), signalAgent(b), slot)
 
-template disconnect*(
-    a: Agent,
+template disconnect*[A, B: SignalEndpoint](
+    a: A,
     signal: typed,
-    b: Agent,
+    b: B,
     slot: untyped,
 ): void =
   ## disconnect
   let agentSlot = `slot`(typeof(b))
-  a.delSubscription(signalName(signal), b, agentSlot)
+  signalAgent(a).delSubscription(signalName(signal), signalAgent(b), agentSlot)
 
-template disconnect*(
-    a: Agent,
+template disconnect*[A, B: SignalEndpoint](
+    a: A,
     signal: typed,
-    b: Agent,
+    b: B,
 ): void =
   ## disconnect
-  a.delSubscription(signalName(signal), b, nil)
+  signalAgent(a).delSubscription(signalName(signal), signalAgent(b), nil)

@@ -323,9 +323,10 @@ export windowprotocols.WindowLifecycle
 ```
 
 The consumer imports the generated facade for the protocol, its selectors, and
-its signals. A shared agent type keeps its concrete signal source type. A signal
-on an opaque handle is exposed through `DynamicAgent`. Receiver-bound
-declarations provide the same contract to consumers, with selector and slot
+its signals. Signals keep their declared source type, including when the
+generated binding uses an opaque handle. `connect` and `disconnect` accept
+agents and opaque handles to agents. Receiver-bound declarations provide the
+same contract to consumers, with selector and slot
 implementations supplied by the producer. Consumers can also implement that
 contract on their own agent types. For a receiver installed with `withProto`,
 `connectProtocol` and `disconnectProtocol` use the observer bindings installed by

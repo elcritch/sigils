@@ -2151,9 +2151,6 @@ when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
           declaration.params.del(1)
           declaration[6] = newEmptyNode()
         declaration[3] = nativeProtocolType(declaration.params, signatureTypes)
-        if declaration.procIsSignal:
-          let sourceType = declaration.params[1][1]
-          declaration.params[1][1] = newCall(ident"protocolSignalSource", sourceType)
         clientBody.add declaration
     let symbol = ident(selectorIdentName(name))
     result = newCall(bindSym"registerPublicNativeNim", symbol)
@@ -2173,7 +2170,6 @@ when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
       clientName = nnkPragmaExpr.newTree(clientName, options)
     let imports = quote do:
       import sigils/[core, selectors]
-      from sigils/binny import protocolSignalSource
     let declaration =
       if receiverBound: ident"nativeReceiverProtocol"
       else: ident"protocol"
@@ -2202,8 +2198,12 @@ template observeNativeReceiver(
     source, observer: untyped, protocol: static SigilName,
     disconnect: static bool, localSlots: untyped,
 ) =
-  when compiles(updateProtocolObservers(source, observer, protocol, disconnect, true)):
-    if not updateProtocolObservers(source, observer, protocol, disconnect, true):
+  when compiles(signalAgent(source)) and compiles(signalAgent(observer)):
+    let targetAgent = signalAgent(observer)
+    if targetAgent of DynamicAgent and updateProtocolObservers(
+        signalAgent(source), DynamicAgent(targetAgent), protocol, disconnect, true):
+      discard
+    else:
       localSlots
   else:
     localSlots

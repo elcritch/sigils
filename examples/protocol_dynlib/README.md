@@ -8,10 +8,11 @@ It also installs a second named implementation through its published factory.
 
 [Protocol](counterprotocol.nim) · [Producer](producer.nim) · [Consumer](consumer.nim)
 
-Binny exposes the factory and treats `Counter` as an opaque handle. The
-generated signal uses `DynamicAgent` as its source, so the consumer can subscribe
-to the instance returned by the factory. The producer owns the concrete counter
-and its state. [Export configuration](native_dynlib.json)
+Binny exposes the factory and treats `Counter` and `TextCounter` as opaque
+handles. Both have a `changed` signal with a different payload. The consumer
+connects each signal using its original source type and Binny supplies
+conversions to their shared agent base for delivery. The producer owns each
+counter and its state. [Export configuration](native_dynlib.json)
 
 ## Run
 
