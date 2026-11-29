@@ -1,3 +1,8 @@
+## 0.38.1
+
+- Add `overrideProtocol` and `clearProtocolOverride` to select which named
+  implementation future typed `withProtocol` calls install.
+
 ## 0.38.0
 
 - Release delayed selector arguments after their timer callback completes.
