@@ -5,6 +5,16 @@ import sigils/core
 import sigils/selectors
 import sigils/signals
 
+protocol AppCaptionImplementation of PublicCaptionedViewProtocol:
+  method currentCaption(self: PublicView): string = "[" & self.caption & "]"
+
+protocol AppWindowImplementation of PublicWindowLifecycleProtocol:
+  method windowShouldClose(self: PublicWindow): bool = true
+
+static:
+  doAssert not compiles(overrideProtocol(PublicCaptionImplementation,
+    AppWindowImplementation))
+
 suite "public selector protocols":
   test "protocol summaries appear on generated documentation entries":
     let
@@ -91,3 +101,10 @@ suite "public selector protocols":
     check view.captionWillChange().procName == toSigilName("captionWillChange")
     view.rememberCaption("new")
     check view.currentCaption() == "new"
+
+  test "applications can override a library's protocol installation":
+    overrideProtocol(PublicCaptionImplementation, AppCaptionImplementation)
+    defer:
+      clearProtocolOverride(PublicCaptionImplementation)
+
+    check newCaptionView("app").currentCaption() == "[app]"

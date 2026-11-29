@@ -48,6 +48,11 @@ protocol PublicCaptionVariant of PublicCaptionedViewProtocol:
   method currentCaption(self: PublicView): string = ## Returns the stored caption.
     self.caption
 
+type PublicCaptionImplementation* = PublicCaptionVariant
+
+proc newCaptionView*(caption: string): PublicView =
+  PublicView(caption: caption).withProtocol(PublicCaptionVariant)
+
 const defaultCaptionPrefix = "["
 
 method surroundedCaption*(prefix: string = defaultCaptionPrefix,

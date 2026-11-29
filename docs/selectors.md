@@ -327,6 +327,27 @@ let controller = TextController().withProtocol(DefaultTextField)
 doAssert controller.hasAdopted(TextFieldDelegate)
 ```
 
+Applications can replace a named implementation before library code calls
+`withProtocol`. The replacement must implement the same protocol and accept
+the same receivers.
+
+```nim
+protocol AppTextField of TextFieldDelegate:
+  method validateText(self: TextController, text: string): bool =
+    text.strip.len >= 3
+
+overrideProtocol(DefaultTextField, AppTextField)
+let controller = TextController().withProtocol(DefaultTextField)
+doAssert controller.validateText("hello")
+clearProtocolOverride(DefaultTextField)
+```
+
+The override is process-wide and applies to future typed `withProtocol` calls
+for that variant. Installed receivers keep their methods and observer
+bindings. Each call selects a variant once and installs it directly. Libraries
+can expose a variant to their callers with an exported type alias such as
+`type TextFieldImplementation* = DefaultTextField`.
+
 Named implementations can also bind a receiver with `from`. This enables
 field-backed properties while preserving the reusable implementation variant:
 

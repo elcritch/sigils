@@ -99,6 +99,13 @@ protocol NamedVariantListDelegateSpyEvents of ListViewEvents:
     inc delegate.changedCount
     delegate.lastSender = sender
 
+protocol ReplacementListDelegateSpyEvents of ListViewEvents:
+  proc recordSelectionChange(
+      delegate: AliasedNamedVariantListDelegateSpy, sender: DynamicAgent
+  ) {.slotFor: selectionDidChange.} =
+    inc delegate.changedCount, 2
+    delegate.lastSender = sender
+
 protocol NamedVariantAliasedListDelegateSpyEvents of ListViewEvents:
   ## Receives list events through an explicitly named slot alias.
   proc rememberSelectionDidChange*(
@@ -324,6 +331,26 @@ suite "protocol signal-slot connection":
 
     check delegate.changedCount == 1
     check delegate.lastSender == sender
+
+  test "protocol overrides install the replacement's observer bindings":
+    overrideProtocol(NamedVariantAliasedListDelegateSpyEvents,
+      ReplacementListDelegateSpyEvents)
+    defer:
+      clearProtocolOverride(NamedVariantAliasedListDelegateSpyEvents)
+    let
+      listView = ListView()
+      delegate = AliasedNamedVariantListDelegateSpy().withProtocol(
+        NamedVariantAliasedListDelegateSpyEvents)
+      sender = DynamicAgent()
+
+    check connectProtocolObservers(listView, delegate, ListViewEvents)
+    emit listView.selectionDidChange(sender)
+    check delegate.changedCount == 2
+    check delegate.lastSender == sender
+
+    check disconnectProtocolObservers(listView, delegate, ListViewEvents)
+    emit listView.selectionDidChange(sender)
+    check delegate.changedCount == 2
 
   test "setProtocolDelegate reconnects registered protocol event observers":
     let

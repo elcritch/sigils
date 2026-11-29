@@ -3,6 +3,8 @@
 - Release delayed selector arguments after their timer callback completes.
 - Share generated protocol method maps with Thetos by default. The minimum
   versions are Nim 2.2.12 and Thetos 0.9.0.
+- Add `overrideProtocol` and `clearProtocolOverride` to select which named
+  implementation future typed `withProtocol` calls install.
 - Add `sig"name"` as the preferred sigil name literal and deprecate
   `sigName"name"` and `sn"name"`.
 - Remove the compile-time check for patched Nim atomics on MSVC.

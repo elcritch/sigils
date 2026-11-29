@@ -155,6 +155,8 @@ type
 type
   ProtocolMethodMap = TrieMap[SigilName, ProtocolMethod]
 
+  ProtocolInstaller = proc(obj: DynamicAgent) {.nimcall.}
+
   ProtocolCacheState {.pure.} = enum
     Empty, Publishing, Ready
 
@@ -167,6 +169,7 @@ type
     implementation: ProtocolImplementation
     methods: ProtocolMethodMap
     composition: Atom[ProtocolComposition]
+    overrideInstaller: Atomic[pointer]
 
 proc cacheProtocol(
     cache: var CachedProtocol, implementation: var ProtocolImplementation
@@ -190,9 +193,10 @@ proc cacheProtocol(
   result = expected == ProtocolCacheState.Ready
 
 template protocolCache(cache: typed) {.pragma.}
+template protocolContract(contract: typed) {.pragma.}
 
 proc protocolFactory(receiver: NimNode, name: string,
-    implementation: NimNode): NimNode =
+    implementation: NimNode, contract: NimNode = nil): NimNode =
   let factory = postfix(ident(name), "*")
   let cache = genSym(nskVar, "cache")
   result = quote do:
@@ -200,6 +204,9 @@ proc protocolFactory(receiver: NimNode, name: string,
     proc `factory`(_: typedesc[`receiver`]): ProtocolImplementation {.
         protocolCache: `cache`.} =
       `implementation`
+  if not contract.isNil:
+    result[^1].pragma.add nnkExprColonExpr.newTree(
+      bindSym"protocolContract", contract.copyNimTree())
 
 proc borrowInvocationArgs[A](packed: var A,
     invocation: Invocation): lent A {.inline.} =
@@ -1775,7 +1782,7 @@ proc implementVariant(
     setterStyle = setterStyle,
     observers = observerBindings,
   )
-  let factory = protocolFactory(variantTypeUse, "init", implementation)
+  let factory = protocolFactory(variantTypeUse, "init", implementation, protocol)
 
   var variantDeclaration = quote do:
     type `variantType` = object
@@ -3565,21 +3572,73 @@ template withCachedFactory(obj: typed, cache: var CachedProtocol,
       obj.installCachedProtocol(cache)
     obj
 
-macro withProtocolFactory(obj, factoryCall: typed): untyped =
-  # Use the cache attached to the resolved factory, including inherited overloads.
+proc protocolFactoryPragma(factoryCall, name: NimNode): NimNode =
   if factoryCall.kind == nnkCall and factoryCall[0].kind == nnkSym:
     let factory = factoryCall[0].getImpl()
     if factory.kind == nnkProcDef:
-      let cachePragma = bindSym"protocolCache"
       for pragma in factory.pragma:
-        if pragma.kind == nnkExprColonExpr and pragma[0] == cachePragma:
-          return newCall(bindSym"withCachedFactory", obj, pragma[1], factoryCall)
+        if pragma.kind == nnkExprColonExpr and pragma[0] == name:
+          return pragma[1]
+
+macro withProtocolFactory(obj, factoryCall: typed): untyped =
+  # Use the cache attached to the resolved factory, including inherited overloads.
+  let cache = protocolFactoryPragma(factoryCall, bindSym"protocolCache")
+  if not cache.isNil:
+    let install = newCall(bindSym"withCachedFactory", obj, cache, factoryCall)
+    if protocolFactoryPragma(factoryCall, bindSym"protocolContract").isNil:
+      return install
+    return quote do:
+      block:
+        let replacement = `cache`.overrideInstaller.load(moAcquire)
+        if replacement.isNil:
+          `install`
+        else:
+          cast[ProtocolInstaller](replacement)(`obj`)
+          `obj`
   result = quote do:
     `obj`.withProtocol(`factoryCall`)
+
+proc requireProtocolContract(factoryCall: NimNode): NimNode =
+  result = protocolFactoryPragma(factoryCall, bindSym"protocolContract")
+  if result.isNil:
+    error("protocol overrides require a named protocol implementation", factoryCall)
+
+macro setProtocolOverride(original, replacement: typed): untyped =
+  if requireProtocolContract(original) != requireProtocolContract(replacement):
+    error("replacement must implement the same protocol", replacement)
+  let
+    originalCache = protocolFactoryPragma(original, bindSym"protocolCache")
+    replacementCache = protocolFactoryPragma(replacement,
+        bindSym"protocolCache")
+    install = genSym(nskProc, "installReplacement")
+  result = quote do:
+    proc `install`(obj: DynamicAgent) {.nimcall.} =
+      discard withCachedFactory(obj, `replacementCache`, `replacement`)
+    let installer: ProtocolInstaller = `install`
+    `originalCache`.overrideInstaller.store(cast[pointer](installer), moRelease)
+
+macro resetProtocolOverride(original: typed): untyped =
+  discard requireProtocolContract(original)
+  let cache = protocolFactoryPragma(original, bindSym"protocolCache")
+  result = quote do:
+    `cache`.overrideInstaller.store(nil, moRelease)
+
+proc overrideProtocol*[Original, Replacement](
+    original: typedesc[Original], replacement: typedesc[Replacement]
+) =
+  ## Select a replacement for subsequent withProtocol(original) calls process-wide.
+  ## Both variants must implement the same protocol and support the same receivers.
+  ## The replacement is installed directly, using its own generated cache.
+  setProtocolOverride(Original.init(), Replacement.init())
+
+proc clearProtocolOverride*[P](implementation: typedesc[P]) =
+  ## Restore the original variant for subsequent withProtocol(implementation) calls.
+  resetProtocolOverride(P.init())
 
 proc withProtocol*[T: DynamicAgent, P](obj: T, _: typedesc[
     P]): T {.discardable.} =
   ## Replace methods from a named protocol implementation and return the object.
+  ## Use the registered override for that variant, if present.
   result = withProtocolFactory(obj, P.init())
 
 proc withProto*[T: DynamicAgent](obj: T): T {.discardable.} =

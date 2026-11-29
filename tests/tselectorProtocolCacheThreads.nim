@@ -14,24 +14,32 @@ protocol CacheProtocol from CacheReceiver:
 
 protocol ExtraProtocol:
   method extraValue(): int
+  method optionalValue(): int {.optional.}
 
 protocol ExtraImplementation of ExtraProtocol:
   method extraValue(self: CacheReceiver): int = 2
+  method optionalValue(self: CacheReceiver): int = 3
 
-proc checkProtocols() =
+protocol AppExtraImplementation of ExtraProtocol:
+  method extraValue(self: CacheReceiver): int = 42
+
+protocol OtherExtraImplementation of ExtraProtocol:
+  method extraValue(self: CacheReceiver): int = 7
+
+proc checkProtocols(expected: int) =
   let receiver = CacheReceiver().withProto().withProtocol(ExtraImplementation)
   doAssert receiver.cachedValue == 1
-  doAssert receiver.extraValue == 2
+  doAssert receiver.extraValue == expected
 
-proc nimWorker() {.thread.} =
+proc nimWorker(expected: int) {.thread.} =
   {.cast(gcsafe).}:
     # The receiver is confined to this worker and has no user callbacks.
-    checkProtocols()
+    checkProtocols(expected)
 
-proc runNimWorkers() =
-  var workers: array[16, Thread[void]]
+proc runNimWorkers(expected: int) =
+  var workers: array[16, Thread[int]]
   for worker in workers.mitems:
-    createThread(worker, nimWorker)
+    createThread(worker, nimWorker, expected)
   for worker in workers.mitems:
     joinThread(worker)
 
@@ -39,7 +47,7 @@ when defined(posix):
   proc foreignWorker(_: pointer): pointer {.noconv.} =
     setupForeignThreadGc()
     try:
-      checkProtocols()
+      checkProtocols(2)
     finally:
       tearDownForeignThreadGc()
 
@@ -52,11 +60,11 @@ when defined(posix):
 suite "generated protocol caches across threads":
   test "repeated Nim workers reuse protocol maps":
     let liveBeforeWarmup = liveAllocations()
-    runNimWorkers()
-    checkProtocols()
+    runNimWorkers(2)
+    checkProtocols(2)
     let liveAfterWarmup = liveAllocations()
     check liveAfterWarmup > liveBeforeWarmup
-    runNimWorkers()
+    runNimWorkers(2)
     check liveAllocations() == liveAfterWarmup
 
   when defined(posix):
@@ -65,3 +73,29 @@ suite "generated protocol caches across threads":
       let liveAfterWarmup = liveAllocations()
       runForeignWorkers()
       check liveAllocations() == liveAfterWarmup
+
+  test "overrides select a cached variant for subsequent installations":
+    let before = CacheReceiver().withProto().withProtocol(ExtraImplementation)
+    overrideProtocol(ExtraImplementation, AppExtraImplementation)
+    defer:
+      clearProtocolOverride(ExtraImplementation)
+
+    let after = CacheReceiver().withProto().withProtocol(ExtraImplementation)
+    check before.extraValue == 2
+    check before.optionalValue == 3
+    check after.cachedValue == 1
+    check after.extraValue == 42
+    check not after.respondsTo(optionalValue)
+    check after.hasAdopted(ExtraProtocol)
+    check CacheReceiver().withProtocol(OtherExtraImplementation).extraValue == 7
+    check CacheReceiver().withProtocol(ExtraImplementation.init()).extraValue == 2
+
+    let liveAfterWarmup = liveAllocations()
+    runNimWorkers(42)
+    check liveAllocations() == liveAfterWarmup
+
+    overrideProtocol(ExtraImplementation, OtherExtraImplementation)
+    checkProtocols(7)
+    clearProtocolOverride(ExtraImplementation)
+    checkProtocols(2)
+    check after.extraValue == 42
