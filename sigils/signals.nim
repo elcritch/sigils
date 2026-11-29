@@ -120,29 +120,32 @@ template connect*[A, B: SignalEndpoint](
     slot: untyped,
     acceptVoidSlot: static bool = false,
 ): void =
-  let packedAgentSlot = `slot`(typeof(b))
-  let directAgentSlot: LocalAgentProc =
-    when compiles(`slot`(LocalSignalTypes, typeof(b))):
-      `slot`(LocalSignalTypes, typeof(b))
-    else:
-      nil
-  checkSignalTypes(a, signal, b, packedAgentSlot, acceptVoidSlot)
-  let sourceAgent = signalAgent(a)
-  let targetAgent = signalAgent(b)
-  sourceAgent.addSubscription(signalName(signal), targetAgent, packedAgentSlot, directAgentSlot)
-  when compiles(`slot`(LocalSignalTypes, typeof(b), LocalSlotCloneInfo)):
-    # Preserve the legacy virtual hook above. Only sink slots have additional
-    # metadata to install; ordinary/repeated reactive connections need no scan.
-    sourceAgent.updateSubscriptionDelivery(
-      signalName(signal),
-      Subscription(
-        tgt: targetAgent.unsafeWeakRef(),
-        packedSlot: packedAgentSlot,
-        directSlot: directAgentSlot,
-        directSlotClone: `slot`(LocalSignalTypes, typeof(b),
-            LocalSlotCloneInfo),
-      ),
+  block:
+    let packedAgentSlot = `slot`(typeof(b))
+    let directAgentSlot: LocalAgentProc =
+      when compiles(`slot`(LocalSignalTypes, typeof(b))):
+        `slot`(LocalSignalTypes, typeof(b))
+      else:
+        nil
+    checkSignalTypes(a, signal, b, packedAgentSlot, acceptVoidSlot)
+    let sourceAgent = signalAgent(a)
+    let targetAgent = signalAgent(b)
+    sourceAgent.addSubscription(
+      signalName(signal), targetAgent, packedAgentSlot, directAgentSlot
     )
+    when compiles(`slot`(LocalSignalTypes, typeof(b), LocalSlotCloneInfo)):
+      # Preserve the legacy virtual hook above. Only sink slots have additional
+      # metadata to install; ordinary/repeated reactive connections need no scan.
+      sourceAgent.updateSubscriptionDelivery(
+        signalName(signal),
+        Subscription(
+          tgt: targetAgent.unsafeWeakRef(),
+          packedSlot: packedAgentSlot,
+          directSlot: directAgentSlot,
+          directSlotClone: `slot`(LocalSignalTypes, typeof(b),
+              LocalSlotCloneInfo),
+        ),
+      )
 
 template connected*(a: SignalEndpoint, signal: typed): bool =
   if signalAgent(a).hasSubscription(signalName(signal)):
