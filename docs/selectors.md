@@ -292,6 +292,23 @@ controller.unobserveProtocol(listView, ListViewEvents)
 
 `disconnectProtocol` and `unobserveProtocol` remove the matching protocol subscriptions.
 
+For delegate-style APIs, keep behavior selectors and observation events as separate protocols. `setProtocolDelegate` updates a `DynamicAgent` delegate field, adopts the behavior protocol on the new delegate, disconnects the old delegate's registered event observer, and connects the new one.
+
+```nim
+protocol ListViewDelegate:
+  method shouldSelectRow(listView: ListView, row: int): bool {.optional.}
+
+if listView.setProtocolDelegate(
+  listView.xDelegate,
+  controller,
+  ListViewDelegate,
+  ListViewEvents,
+):
+  listView.reloadData()
+```
+
+The erased-delegate path uses event observers registered by receiver-bound protocols installed with `withProto`, or named event implementations installed with `withProtocol`. Direct `connectProtocol(source, observer, SomeEvents)` still works when the observer's concrete slot type is visible at the call site.
+
 ### Exporting protocols through a native library
 
 Enable the optional `binny` feature to include ordinary protocol declarations
@@ -310,23 +327,6 @@ its signals. A shared agent type keeps its concrete signal source type. A signal
 on an opaque handle is exposed through `DynamicAgent`. The producer installs
 the implementation, and consumers can also implement the generated contract on
 their own agent types. [Runnable native library example](../examples/protocol_dynlib/README.md)
-
-For delegate-style APIs, keep behavior selectors and observation events as separate protocols. `setProtocolDelegate` updates a `DynamicAgent` delegate field, adopts the behavior protocol on the new delegate, disconnects the old delegate's registered event observer, and connects the new one.
-
-```nim
-protocol ListViewDelegate:
-  method shouldSelectRow(listView: ListView, row: int): bool {.optional.}
-
-if listView.setProtocolDelegate(
-  listView.xDelegate,
-  controller,
-  ListViewDelegate,
-  ListViewEvents,
-):
-  listView.reloadData()
-```
-
-The erased-delegate path uses event observers registered by receiver-bound protocols installed with `withProto`, or named event implementations installed with `withProtocol`. Direct `connectProtocol(source, observer, SomeEvents)` still works when the observer's concrete slot type is visible at the call site.
 
 ## Default Implementations
 
