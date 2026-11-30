@@ -1,3 +1,8 @@
+## 0.39.1
+
+- Update the optional Binny dependency to preserve imported types, callback
+  parameters, and default arguments in generated native bindings.
+
 ## 0.39.0
 
 - Add the optional `binny` feature. Native bindings project the Sigils
