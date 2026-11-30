@@ -309,6 +309,50 @@ if listView.setProtocolDelegate(
 
 The erased-delegate path uses event observers registered by receiver-bound protocols installed with `withProto`, or named event implementations installed with `withProtocol`. Direct `connectProtocol(source, observer, SomeEvents)` still works when the observer's concrete slot type is visible at the call site.
 
+### Exporting protocols through a native library
+
+Enable the optional `binny` feature to project protocol contracts into native
+bindings. The producer modules listed in Binny's `bindingModules` config
+control which contracts each generated facade exposes through Nim's public
+interface.
+
+```nim
+import ./windowprotocols
+
+export windowprotocols.WindowLifecycle
+```
+
+The consumer imports the generated facade for the protocol, its selectors, and
+its signals. Signals keep their declared source type, including when the
+generated binding uses an opaque handle. `connect` and `disconnect` accept
+agents and opaque handles to agents. Receiver-bound declarations provide the
+same contract to consumers, with selector and slot
+implementations supplied by the producer. Consumers can also implement that
+contract on their own agent types. For a receiver installed with `withProto`,
+`connectProtocol` and `disconnectProtocol` use the observer bindings installed by
+the producer. Pass an agent or an opaque handle with a shared agent base so
+that the generated bindings can upcast it.
+
+Use normal Nim exports to decide which protocol names a facade publishes. Each
+exported descriptor exposes its complete contract, including selectors and
+signals. Exclude the descriptor itself to keep that contract private. Inherited
+contracts and signature types stay available to the generated declaration,
+even when the facade keeps their names private. Use Binny's `typeImports` for
+shared types declared in a module that the consumer imports.
+[Runnable native library example](https://github.com/elcritch/sigils/tree/main/examples/protocol_dynlib)
+
+To expose one named implementation, select a native factory returning
+`ProtocolImplementation` in Binny's `includeProcs` and project that factory
+from the facade. Share `ProtocolImplementation` from `sigils/selectors` through
+Binny's `typeImports`.
+
+```nim
+exportProtocolImplementation(DefaultWindowLifecycle, defaultWindowImplementation)
+```
+
+Consumers can pass `DefaultWindowLifecycle` to `withProtocol` to install the
+implementation supplied by the library.
+
 ## Default Implementations
 
 You can package a reusable protocol implementation and install it later.

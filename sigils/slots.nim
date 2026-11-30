@@ -116,6 +116,11 @@ proc raiseInvalidReceiver() {.noinline, noreturn.} =
 proc raiseNoncopyableSlotPayload() {.noinline, noreturn.} =
   raise newException(ValueError, "slot payload is not copyable")
 
+proc nativeSignalCall[A](source: Agent, name: static string,
+    args: sink A): SigilLocalCall[Agent, A] {.inline.} =
+  SigilLocalCall[Agent, A](source: source, procName: toSigilName(name),
+      origin: source.getSigilId(), args: move(args))
+
 macro rpcImpl*(p: untyped, publish: untyped, qarg: untyped): untyped =
   ## Define a remote procedure call.
   ## Input and return parameters are defined using proc's with the `rpc`
@@ -390,7 +395,7 @@ macro rpcImpl*(p: untyped, publish: untyped, qarg: untyped): untyped =
       objId = newIdentNode("__sigilsSignalSource")
       signalArgsIdent = newIdentNode("__sigilsSignalArgs")
 
-    result.add quote do:
+    let valueSignal = quote do:
       proc `rpcMethod`(`objId`: `firstType`): SigilLocalCall[`firstType`, `signalTyp`] =
         var `signalArgsIdent` = `construct`
         const name: SigilName = toSigilName(`signalName`)
@@ -402,9 +407,9 @@ macro rpcImpl*(p: untyped, publish: untyped, qarg: untyped): untyped =
         )
 
     for param in parameters[1 ..^ 1]:
-      result[^1][3].add param
+      valueSignal[3].add param
 
-    result.add quote do:
+    let weakSignal = quote do:
       proc `rpcMethod`(
           `objId`: WeakRef[`firstType`]
       ): SigilLocalCall[WeakRef[`firstType`], `signalTyp`] =
@@ -418,7 +423,25 @@ macro rpcImpl*(p: untyped, publish: untyped, qarg: untyped): untyped =
         )
 
     for param in parameters[1 ..^ 1]:
-      result[^1][3].add param
+      weakSignal[3].add param
+
+    let opaqueSignal = quote do:
+      template `rpcMethod`(`objId`: `firstType`): untyped =
+        nativeSignalCall(signalAgent(`objId`), `signalName`, `construct`)
+
+    for param in parameters[1 ..^ 1]:
+      opaqueSignal[3].add param.copyNimTree()
+
+    if isGeneric:
+      result.add valueSignal
+      result.add weakSignal
+    else:
+      result.add quote do:
+        when `firstType` is Agent:
+          `valueSignal`
+          `weakSignal`
+        else:
+          `opaqueSignal`
 
     result.add quote do:
       proc `rpcMethod`(

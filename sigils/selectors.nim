@@ -1,6 +1,10 @@
 import std/[atomics, macros, options, strutils]
 import thetos/[atom, triemap]
 
+when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
+  import std/sequtils
+  import binny/native_dynlib/declarations
+
 import agents
 import private/selectorcalls
 import selectorMethodStores
@@ -2096,6 +2100,114 @@ proc splitProtocolBody(body: NimNode): tuple[body: NimNode,
     else:
       result.body.add section.copyNimTree()
 
+when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
+  proc nativeProtocolType(node: NimNode, types: var seq[NimNode]): NimNode =
+    result = node.copyNimTree()
+    case node.kind
+    of nnkIdent, nnkSym, nnkAccQuoted, nnkDotExpr:
+      if not types.anyIt(it.repr == node.repr):
+        types.add node.copyNimTree()
+      if node.kind == nnkDotExpr:
+        result = node[1].copyNimTree()
+    of nnkBracketExpr:
+      if node[0].kind == nnkDotExpr:
+        result[0] = node[0][1].copyNimTree()
+      if not node[0].eqIdent("range"):
+        for i in (if node[0].eqIdent("array"): 2 else: 1) ..< node.len:
+          result[i] = nativeProtocolType(node[i], types)
+    of nnkIdentDefs:
+      result[^2] = nativeProtocolType(node[^2], types)
+    of nnkVarTy, nnkRefTy, nnkPtrTy, nnkDistinctTy:
+      result[0] = nativeProtocolType(node[0], types)
+    of nnkFormalParams, nnkTupleTy, nnkTupleConstr:
+      for i in 0 ..< node.len:
+        result[i] = nativeProtocolType(node[i], types)
+    of nnkProcTy:
+      result[0] = nativeProtocolType(node[0], types)
+    of nnkCall, nnkCommand:
+      if node.len == 2 and (node[0].eqIdent("sink") or node[0].eqIdent("lent") or
+          node[0].eqIdent("owned")):
+        result[1] = nativeProtocolType(node[1], types)
+    else:
+      discard
+
+  proc nativeProtocolRegistration(name, body: NimNode, inherited: openArray[NimNode],
+      receiverBound: bool, selectorScope: SelectorScope,
+      setterStyle: ProtocolSetterStyle): NimNode =
+    let clientBody = newStmtList()
+    var signatureTypes: seq[NimNode]
+    for section in body:
+      let property = section.protocolProperty()
+      if property.found:
+        let prop = property.prop
+        let valueType = nativeProtocolType(prop.valueType, signatureTypes)
+        clientBody.add nnkCommand.newTree(ident"property",
+            nnkInfix.newTree(ident"->", prop.name, valueType))
+      elif section.kind == nnkCommentStmt:
+        clientBody.add section.copyNimTree()
+      else:
+        let declaration = section.copyNimTree()
+        if receiverBound and (section.kind == nnkMethodDef or section.procIsSlot):
+          declaration.params.del(1)
+          declaration[6] = newEmptyNode()
+        declaration[3] = nativeProtocolType(declaration.params, signatureTypes)
+        clientBody.add declaration
+    let symbol = ident(selectorIdentName(name))
+    result = newCall(bindSym"registerPublicNativeNim", symbol)
+    for parent in inherited:
+      result.add parent.copyNimTree()
+      let clientParent = if parent.kind == nnkDotExpr: parent[1] else: parent
+      clientBody.add newCall(ident"includes", clientParent.copyNimTree())
+    for signatureType in signatureTypes:
+      result.add signatureType
+    var clientName = name.copyNimTree()
+    let options = nnkPragma.newTree()
+    if selectorScope == selectorScopeProtocol:
+      options.add nnkExprColonExpr.newTree(ident"selectorScope", ident"protocol")
+    if setterStyle == setterStyleNim:
+      options.add nnkExprColonExpr.newTree(ident"setterStyle", ident"nim")
+    if options.len > 0:
+      clientName = nnkPragmaExpr.newTree(clientName, options)
+    let imports = quote do:
+      import sigils/[core, selectors]
+    let declaration =
+      if receiverBound: ident"nativeReceiverProtocol"
+      else: ident"protocol"
+    result.add newStmtList(imports, newCall(declaration, clientName, clientBody))
+
+proc updateProtocolObservers(
+    source: Agent, observer: DynamicAgent, protocol: SigilName,
+    disconnect, defaultOnly: static bool,
+): bool =
+  if source.isNil or observer.isNil:
+    return false
+
+  for binding in observer.protocolObservers:
+    if binding.protocol == protocol:
+      when defaultOnly:
+        # A named implementation can call the projected connector itself.
+        if binding.implementation != protocol:
+          continue
+      when disconnect:
+        binding.disconnect(source, observer)
+      else:
+        binding.connect(source, observer)
+      result = true
+
+template observeNativeReceiver(
+    source, observer: untyped, protocol: static SigilName,
+    disconnect: static bool, localSlots: untyped,
+) =
+  when compiles(signalAgent(source)) and compiles(signalAgent(observer)):
+    let targetAgent: Agent = signalAgent(observer)
+    if targetAgent of DynamicAgent and updateProtocolObservers(
+        signalAgent(source), DynamicAgent(targetAgent), protocol, disconnect, true):
+      discard
+    else:
+      localSlots
+  else:
+    localSlots
+
 proc protocolDeclaration(
     name: NimNode,
     body: NimNode,
@@ -2104,6 +2216,7 @@ proc protocolDeclaration(
     inherited: openArray[NimNode] = [],
     selectorScope = selectorScopeNone,
     setterStyle = setterStylePrefixed,
+    nativeReceiver = false,
 ): NimNode =
   let split = splitProtocolBody(body)
   var allInherited = newSeq[NimNode]()
@@ -2415,6 +2528,13 @@ proc protocolDeclaration(
     disconnectSlotBody.add quote do:
       discard
 
+  if nativeReceiver:
+    let bindingName = newCall(bindSym"toSigilName", protocolName)
+    connectBody = newStmtList(newCall(bindSym"observeNativeReceiver",
+        observerSource, observerTarget, bindingName, newLit(false), connectBody))
+    disconnectBody = newStmtList(newCall(bindSym"observeNativeReceiver",
+        observerSource, observerTarget, bindingName, newLit(true), disconnectBody))
+
   if receiver.isNil:
     result.add quote do:
       template `connectSlotName`(
@@ -2539,6 +2659,9 @@ proc protocolDeclaration(
     declaration[0][0] = protocolIdent
     declaration[0][2] = protocolCall
     result.add declaration
+  when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
+    result.add nativeProtocolRegistration(name, split.body, allInherited,
+        not receiver.isNil, selectorScope, setterStyle)
 
 proc implementProtocolForReceiver(
     protocol: NimNode,
@@ -2621,6 +2744,12 @@ macro protocol*(name: untyped, receiver: untyped, body: untyped): untyped =
   let parsed = protocolNameAndOptions(name)
   implementProtocolForReceiver(parsed.name, receiver, body,
       selectorScope = parsed.selectorScope, setterStyle = parsed.setterStyle)
+
+macro nativeReceiverProtocol*(name, body: untyped): untyped =
+  ## Declare a receiver-bound contract in generated native bindings.
+  let parsed = protocolNameAndOptions(name)
+  protocolDeclaration(parsed.name, body, selectorScope = parsed.selectorScope,
+      setterStyle = parsed.setterStyle, nativeReceiver = true)
 
 macro checkProtocolSlots*(receiver: untyped, protocol: untyped): untyped =
   ## Check at compile time that a receiver type exposes a protocol's slots.
@@ -2987,25 +3116,13 @@ proc connectProtocolObservers*(
     source: Agent, observer: DynamicAgent, protocol: SigilProtocol
 ): bool {.discardable.} =
   ## Connect observer-installed slots for a protocol, if the observer has any.
-  if source.isNil or observer.isNil:
-    return false
-
-  for binding in observer.protocolObservers:
-    if binding.protocol == protocol.name:
-      binding.connect(source, observer)
-      result = true
+  updateProtocolObservers(source, observer, protocol.name, false, false)
 
 proc disconnectProtocolObservers*(
     source: Agent, observer: DynamicAgent, protocol: SigilProtocol
 ): bool {.discardable.} =
   ## Disconnect observer-installed slots for a protocol, if the observer has any.
-  if source.isNil or observer.isNil:
-    return false
-
-  for binding in observer.protocolObservers:
-    if binding.protocol == protocol.name:
-      binding.disconnect(source, observer)
-      result = true
+  updateProtocolObservers(source, observer, protocol.name, true, false)
 
 proc raiseProtocolConformanceError(
     protocol: SigilProtocol, missing: openArray[ProtocolRequirement]
