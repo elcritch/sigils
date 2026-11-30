@@ -1,3 +1,8 @@
+## 0.39.3
+
+- Update the optional Binny dependency to tolerate non-routine symbols that
+  share the name of a native export.
+
 ## 0.39.2
 
 - Update the optional Binny dependency to preserve imported types, callback
