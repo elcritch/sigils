@@ -18,7 +18,7 @@ feature "closures":
 
 feature "binny":
   # Public native facade projection, pending the Binny 0.10.0 release.
-  requires "gh:elcritch/binny#68ec7c9a2c6fe3a67a293eb404d08e45e2418b75"
+  requires "gh:elcritch/binny#c8fc9461f3f4df90e42434d6d6129014e42448c4"
 
 feature "cbor":
   requires "cborious"
