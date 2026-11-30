@@ -1,3 +1,9 @@
+## 0.39.2
+
+- Update the optional Binny dependency to preserve imported types, callback
+  parameters, and default arguments in generated native bindings.
+- Resolve inherited signals on opaque Binny handles when connecting a slot.
+
 ## 0.39.0
 
 - Add the optional `binny` feature. Native bindings project the Sigils
