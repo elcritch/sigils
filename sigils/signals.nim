@@ -70,8 +70,15 @@ template checkSignalTypes*[T; A: SignalEndpoint](
 ): void =
   block:
     ## statically verify signal / slot types match
-    # echo "TYP: ", repr typeof(SignalTypes.`signal`(typeof(a)))
-    var signalType {.used, inject.}: typeof(SignalTypes.`signal`(typeof(a)))
+    template signalPayload(sourceType: typedesc): untyped =
+      mixin binnyOpaqueBaseType
+      when compiles(binnyOpaqueBaseType(sourceType)) and
+          not compiles(SignalTypes.`signal`(sourceType)):
+        signalPayload(binnyOpaqueBaseType(sourceType))
+      else:
+        SignalTypes.`signal`(sourceType)
+
+    var signalType {.used, inject.}: typeof(signalPayload(typeof(a)))
     var slotType {.used, inject.}: typeof(getAgentProcTy(slot))
     when acceptVoidSlot and slotType is tuple[]:
       discard
