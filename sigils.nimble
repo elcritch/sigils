@@ -17,7 +17,7 @@ feature "closures":
   discard
 
 feature "binny":
-  requires "gh:elcritch/binny#e3bee83f82170e4f47b4f11a61e6466bf6ca7922"
+  requires "gh:elcritch/binny#547a7272f303970e51c2ec939185245508d8d132"
 
 feature "cbor":
   requires "cborious"
