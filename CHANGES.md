@@ -1,3 +1,8 @@
+## 0.39.4
+
+- Test Nim 2.4.2 on Ubuntu with GCC.
+- Pin Thetos to 0.9.1 so protocols with string sigil names compile.
+
 ## 0.39.3
 
 - Update the optional Binny dependency to tolerate non-routine symbols that

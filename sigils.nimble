@@ -1,4 +1,4 @@
-version = "0.39.3"
+version = "0.39.4"
 author = "Jaremy Creechley"
 description = "A slot and signals implementation for the Nim programming language"
 license = "MIT"
@@ -8,7 +8,8 @@ requires "nim >= 2.2.12"
 requires "threading >= 0.2.1"
 requires "stack_strings"
 requires "results >= 0.5.1"
-requires "gh:elcritch/thetos >= 0.9.0"
+# Thetos 0.10.0 fails to compile the string-name protocol cache.
+requires "gh:elcritch/thetos#cef29ed2044eaf51e131cb2d35425d806f71e5b1"
 
 feature "sigNameAsString":
   discard
