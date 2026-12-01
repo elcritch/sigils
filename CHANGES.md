@@ -1,7 +1,7 @@
 ## 0.39.4
 
-- Test Nim 2.4.2 on Ubuntu with GCC.
-- Pin Thetos to 0.9.1 so protocols with string sigil names compile.
+- Test Nim 2.4.2 on Ubuntu with GCC and `nim ic`.
+- Require Thetos 0.10.1 so protocols with string sigil names compile on Nim 2.2.12.
 
 ## 0.39.3
 
