@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   tests:
-    name: ${{ matrix.os }} (${{ matrix.cc }}, Nim ${{ matrix.nimversion }})
+    name: ${{ matrix.os }} (${{ matrix.cc }}, Nim ${{ matrix.nimversion }}${{ matrix.testBackend && format(', {0}', matrix.testBackend) || '' }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -20,7 +20,12 @@ jobs:
         include:
           - {os: ubuntu-latest, cc: gcc, nimversion: '2.2.12'}
           - {os: ubuntu-latest, cc: clang, nimversion: '2.2.12'}
-          - {os: ubuntu-latest, cc: gcc, nimversion: '2.4.2'}
+          - os: ubuntu-latest
+            cc: gcc
+            nimversion: '2.4.2'
+            testBackend: ic
+            # This Atlas revision supports selecting `nim ic` in atlas-run.
+            atlasRef: 6368429cbaf7145903c722025304f23b9b011f38
           - {os: macos-latest, cc: clang, nimversion: '2.2.12'}
           - {os: windows-latest, cc: gcc, nimversion: '2.2.12'}
     steps:
@@ -70,8 +75,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: nim-lang/atlas
-          # Same Atlas revision used for local validation; includes atlas-run.
-          ref: 6d6d24c25a466cc19b4230be0e18200ef663b210
+          ref: ${{ matrix.atlasRef || '6d6d24c25a466cc19b4230be0e18200ef663b210' }}
           path: .ci/atlas
 
       - name: Build Atlas
@@ -94,16 +98,19 @@ jobs:
             # Nim's Windows selector backend has no native timer support.
             atlas-run tests --jobs:2 --only-errors --skip tests/tslotsThreadSelectors.nim -- -d:features.sigils.chronos --cc:${{ matrix.cc }}
           else
-            atlas-run tests --jobs:2 --only-errors -- -d:features.sigils.chronos --cc:${{ matrix.cc }}
+            atlas-run tests ${{ matrix.testBackend && format('--backend:{0}', matrix.testBackend) || '--jobs:2' }} \
+              --only-errors -- -d:features.sigils.chronos --cc:${{ matrix.cc }}
           fi
 
       - name: Check runtime isolation and protocol cache lifetime with ORC
         run: |
-          atlas-run tests isolateutils.nim selectorProtocolCacheThreads.nim \
+          atlas-run tests ${{ matrix.testBackend && format('--backend:{0}', matrix.testBackend) || '' }} \
+            isolateutils.nim selectorProtocolCacheThreads.nim \
             -- --mm:orc --cc:${{ matrix.cc }}
 
       - name: Check protocols with string sigil names
         run: |
-          atlas-run tests --jobs:2 --only-errors featureFlags.nim selectors.nim \
+          atlas-run tests ${{ matrix.testBackend && format('--backend:{0}', matrix.testBackend) || '--jobs:2' }} \
+            --only-errors featureFlags.nim selectors.nim \
             selectorProtocolSignals.nim selectorScopedProtocols.nim selectorProtocolCacheThreads.nim \
             -- -d:features.sigils.sigNameAsString --cc:${{ matrix.cc }}
