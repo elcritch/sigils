@@ -20,6 +20,7 @@ jobs:
         include:
           - {os: ubuntu-latest, cc: gcc, nimversion: '2.2.12'}
           - {os: ubuntu-latest, cc: clang, nimversion: '2.2.12'}
+          - {os: ubuntu-latest, cc: gcc, nimversion: '2.4.2'}
           - {os: macos-latest, cc: clang, nimversion: '2.2.12'}
           - {os: windows-latest, cc: gcc, nimversion: '2.2.12'}
     steps:
