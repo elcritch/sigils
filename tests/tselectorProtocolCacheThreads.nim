@@ -1,5 +1,3 @@
-{.define: thetosTrackAllocs.}
-
 import std/unittest
 import sigils/selectors
 import thetos/private/core
