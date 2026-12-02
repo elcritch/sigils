@@ -1,7 +1,10 @@
 import sigils/[weakrefs, agents, signals, slots, core]
 export weakrefs, agents, signals, slots, core
 
-when not defined(nimony):
+when defined(nimony):
+  import sigils/threads
+  export threads
+else:
   import sigils/actors
   import sigils/selectors
   import sigils/collections

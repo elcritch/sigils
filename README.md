@@ -104,11 +104,20 @@ and slots take ordinary value parameters with matching payload types. Slots
 must be nonraising. Connections skip destroyed receivers and deduplicate
 repeated connections. A custom agent destructor must call `destroyAgent`.
 
-The prototype covers local delivery. Reactive sigils, sink payloads, closure
-slots, selectors, threads, and RPC still require Nim.
+For communication between threads, `sigils/threads` exposes the scheduler's
+typed `Mailbox[T]`. A worker can receive a message with `recv` and emit a
+signal to agents it owns. `send` grows the queue and `trySend` enforces its
+configured capacity. On Nimony, `isolate` accepts numbers, booleans,
+characters and enums. Use `unsafeIsolate` for an owned payload only when
+you can guarantee that transferring it is safe. Nimony mailbox payloads
+must have a default value so extraction can reset the moved-from value.
+
+Actor proxies, thread pools, reactive sigils, sink signal parameters, closure
+slots, selectors, and RPC still require Nim.
 
 Run the local delivery tests with `nimony c -r --path:. tests/tlocalSignals.nim`
-or `atlas-run tests localSignals.nim` on Nim.
+or `atlas-run tests localSignals.nim` on Nim. The threaded round-trip test is
+`nimony c -r --path:. tests/tmailboxThreads.nim`.
 
 ## Alternative Connect for Slots
 

@@ -7,6 +7,36 @@ permissions:
   contents: read
 
 jobs:
+  nimony:
+    name: Nimony 0.6.5 (C backend)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      NIMONY_BUILD: 0.6.5-7c20d20f7
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Nimony
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --location --retry 3 -o nimony.tar.xz \
+            "https://github.com/nim-lang/nimony-website/releases/download/nightly-$NIMONY_BUILD/nimony-$NIMONY_BUILD-linux_amd64.tar.xz"
+          echo "a72ed6324287823bfb86eef1738cdf0a0cd5dab43a41c27eceb94b45550ccf29  nimony.tar.xz" | sha256sum --check
+          tar -xf nimony.tar.xz
+          echo "$RUNNER_TEMP/nimony/bin" >> "$GITHUB_PATH"
+      - name: Test local signals, shared ownership and threaded mailboxes
+        run: |
+          for test in tests/tlocalSignals.nim tests/tsharedOwnership.nim tests/tmailboxThreads.nim; do
+            nimony c -r --mm:arc --path:. "$test"
+          done
+      - name: Check that isolated payloads cannot be copied
+        run: |
+          if nimony c --mm:arc --path:. -d:sigilsTestCopyIsolation tests/tsharedOwnership.nim > "$RUNNER_TEMP/copy.log" 2>&1; then
+            echo "Copying an Isolated payload compiled successfully"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/copy.log"
+          grep -F "'=dup' is not available for type <Isolated" "$RUNNER_TEMP/copy.log"
+
   tests:
     name: ${{ matrix.os }} (${{ matrix.cc }}, Nim ${{ matrix.nimversion }}${{ matrix.testBackend && format(', {0}', matrix.testBackend) || '' }})
     runs-on: ${{ matrix.os }}
