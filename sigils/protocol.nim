@@ -1,15 +1,9 @@
 import std/[isolation, strutils, syncio, tables]
 import cloneutils
 import features
+import ./private/sigilnames
 
-export cloneutils, features
-
-when sigilsSigilNameStackEnabled:
-  import std/hashes
-  import stack_strings
-  export stack_strings
-
-export tables
+export cloneutils, features, sigilnames, tables
 
 type FastErrorCodes* = enum
   # Error messages
@@ -19,15 +13,6 @@ type FastErrorCodes* = enum
   INVALID_PARAMS = -24
   INTERNAL_ERROR = -23
   SERVER_ERROR = -22
-
-when sigilsSigilNameStringEnabled:
-  type SigilName* = string
-else:
-  type SigilName* = StackString[48]
-
-  func hash*(name: SigilName): Hash {.inline.} =
-    ## Match StackString equality even when bytes after the end differ.
-    hash(name.toOpenArray())
 
 type
   SigilRpcEncodeError* = object of CatchableError ## Remote RPC encode failure.
@@ -78,8 +63,6 @@ type
     Unsupported = 23
     # rtpMax = 23 # numbers less than this store in single mpack/cbor byte
 
-  SigilId* = distinct int
-
   SigilRequest* = object
     kind*: RequestType
     origin*: SigilId
@@ -110,12 +93,6 @@ proc isConsumedDelivery*(params: SigilParams): bool {.inline.} =
 
 proc markConsumedDelivery*(params: var SigilParams) {.inline.} =
   params.mode = SigilParamsMode.Consume
-
-func compareSigilName*(a, b: SigilName): int {.inline.} =
-  when sigilsSigilNameStackEnabled:
-    cmp($a, $b)
-  else:
-    cmp(a, b)
 
 proc clone*(
     params: SigilParams, mode: CloneMode = defaultCloneMode
@@ -221,34 +198,3 @@ proc initSigilRequest*[S, T](
     procName: procName,
     params: rpcPack(ensureMove args)
   )
-
-const sigilsMaxSignalLength* {.intdefine.} = 48
-
-when sigilsSigilNameStringEnabled:
-  proc toSigilName*(name: static string): SigilName =
-    return name
-
-  proc toSigilName*(name: string): SigilName =
-    return name
-
-else:
-  proc toSigilName*(name: IndexableChars): SigilName =
-    return toStackString(name, sigilsMaxSignalLength)
-
-  proc toSigilName*(name: static string): SigilName =
-    return toStackString(name, sigilsMaxSignalLength)
-
-  proc toSigilName*(name: string): SigilName =
-    return toStackString(name, sigilsMaxSignalLength)
-
-template sig*(name: static string): SigilName =
-  ## Create a sigil name from a string literal.
-  toSigilName(name)
-
-template sigName*(name: static string): SigilName {.deprecated: "use sig\"name\"".} =
-  sig(name)
-
-template sn*(name: static string): SigilName {.deprecated: "use sig\"name\"".} =
-  sig(name)
-
-const AnySigilName* = toSigilName(":any:")

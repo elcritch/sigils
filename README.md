@@ -76,8 +76,8 @@ doAssert c.value == 137
 
 ## Nimony prototype
 
-On Nimony 0.6.5 with the C backend, `import sigils` supports synchronous
-signals and slots on a single thread.
+On Nimony 0.6.5 with the C backend, the regular Sigils modules support
+synchronous signals and slots on a single thread.
 
 ```nim
 import sigils
@@ -107,7 +107,8 @@ repeated connections. A custom agent destructor must call `destroyAgent`.
 The prototype covers local delivery. Reactive sigils, sink payloads, closure
 slots, selectors, threads, and RPC still require Nim.
 
-Run the prototype tests with `nimony c -r --path:. tests/nimony/tlocal.nim`.
+Run the local delivery tests with `nimony c -r --path:. tests/tlocalSignals.nim`
+or `atlas-run tests localSignals.nim` on Nim.
 
 ## Alternative Connect for Slots
 

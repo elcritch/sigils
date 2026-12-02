@@ -52,18 +52,25 @@ proc addSignal(tree: var NifBuilder, decl: Routine, receiver: Local,
     tree.addDescriptorHeader(decl, receiver, descriptor, default(NifCursor),
         payload, info)
     tree.withTree StmtsS, info:
-      tree.withTree LetS, info:
+      # Use a routine address so Nimony mangles the identity with its module.
+      tree.withTree ProcS, info:
         tree.addSymDef(key, info)
+        tree.addEmptyNode3()
+        tree.withTree ParamsU, info: discard
         tree.addEmptyNode()
         tree.withTree PragmasU, info:
-          tree.addIdent("global")
-        tree.bindSym("byte")
-        tree.addIntLit(0)
+          tree.addIdent("nimcall")
+          tree.addIdent("noinline")
+        tree.addEmptyNode()
+        tree.withTree StmtsS, info:
+          tree.withTree DiscardS, info:
+            tree.addEmptyNode()
       tree.withTree RetS, info:
         tree.withTree CallX, info:
           tree.addTypedName(factory, default(NifCursor), payload, info)
-          tree.withTree CmdX, info:
-            tree.bindSym("unsafeAddr")
+          tree.addStrLit(renderNode(decl.name))
+          tree.withTree CastX, info:
+            tree.bindSym("pointer")
             tree.addSymUse(key, info)
   tree.withTree ProcS, info:
     tree.addSubtree(decl.name)
@@ -71,9 +78,7 @@ proc addSignal(tree: var NifBuilder, decl: Routine, receiver: Local,
     tree.addSubtree(decl.pattern)
     tree.addSubtree(decl.typevars)
     tree.addSubtree(decl.params)
-    tree.withTree AtX, info:
-      tree.addSubtree(callType)
-      tree.addPayload(payload, true, info)
+    tree.addTypedName(callType, receiver.typ, payload, info)
     tree.addSubtree(decl.pragmas)
     tree.addSubtree(decl.effects)
     tree.withTree StmtsS, info:

@@ -1,14 +1,9 @@
-when defined(nimony):
-  import sigils/private/nimonylocal
-  export nimonylocal
-else:
-  import sigils/weakrefs
-  import sigils/agents
+import sigils/[weakrefs, agents, signals, slots, core]
+export weakrefs, agents, signals, slots, core
+
+when not defined(nimony):
   import sigils/actors
-  import sigils/signals
-  import sigils/slots
   import sigils/selectors
-  import sigils/core
   import sigils/collections
   import sigils/threads
 
@@ -18,7 +13,7 @@ else:
   when defined(features.sigils.ipc) and defined(features.sigils.chronos):
     import sigils/ipc
 
-  export weakrefs, agents, actors, signals, slots, selectors, threads, core, collections
+  export actors, selectors, threads, collections
 
   when defined(features.sigils.ipc) and defined(features.sigils.chronos):
     export ipc

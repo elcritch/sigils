@@ -1,4 +1,4 @@
-import sigils
+import sigils/[agents, slots]
 
 type Counter*[T] = ref object of Agent
   values*: seq[T]
