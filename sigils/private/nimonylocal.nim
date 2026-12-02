@@ -70,10 +70,10 @@ proc makeCall[S, A](source: S, signal: SignalDescriptor[A],
 template expandSignal(
     declaration, emptyArgs, descriptor, callType, signalFactory,
         callFactory: untyped
-): untyped {.plugin: "private/nimonyslots".}
+): untyped {.plugin: "nimonyslots".}
 template expandSlot(declaration, emptyArgs, descriptor, invocation,
     slotFactory: untyped): untyped
-    {.plugin: "private/nimonyslots".}
+    {.plugin: "nimonyslots".}
 
 template signal*(declaration: untyped): untyped =
   expandSignal(declaration, EmptyArgs, SignalDescriptor, SigilLocalCall,

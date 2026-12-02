@@ -1,5 +1,5 @@
 when defined(nimony):
-  import sigils/nimonylocal
+  import sigils/private/nimonylocal
   export nimonylocal
 else:
   import sigils/weakrefs
