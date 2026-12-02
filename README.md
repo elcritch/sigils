@@ -74,6 +74,41 @@ doAssert b.value == 137
 doAssert c.value == 137
 ```
 
+## Nimony prototype
+
+On Nimony 0.6.5 with the C backend, `import sigils` supports synchronous
+signals and slots on a single thread.
+
+```nim
+import sigils
+import std/assertions
+
+type Counter[T] = ref object of Agent
+  value: T
+
+proc valueChanged[T](source: Counter[T], value: T) {.signal.} = discard
+
+proc setValue[T](target: Counter[T], value: T) {.slot.} =
+  target.value = value
+
+let source = Counter[int]()
+let target = Counter[int]()
+connect(source, valueChanged, target, setValue)
+emit source.valueChanged(137)
+assert target.value == 137
+disconnect(source, valueChanged, target, setValue)
+```
+
+Declare a signal with an `= discard` body so Nimony can expand it. Signals
+and slots take ordinary value parameters with matching payload types. Slots
+must be nonraising. Connections skip destroyed receivers and deduplicate
+repeated connections. A custom agent destructor must call `destroyAgent`.
+
+The prototype covers local delivery. Reactive sigils, sink payloads, closure
+slots, selectors, threads, and RPC still require Nim.
+
+Run the prototype tests with `nimony c -r --path:. tests/nimony/tlocal.nim`.
+
 ## Alternative Connect for Slots
 
 Sometimes the Nim compiler can't determine the which slot you want to use just by the types passed into the `connect` template. Other times you may want to specify a parent type's slot. 
