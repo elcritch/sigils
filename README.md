@@ -263,9 +263,9 @@ The `ipc` feature also provides a selector-backed bidirectional peer via
 using `sigils/transports/selectorStream`; requests complete through signals on
 the owning selector thread. Keep peers and accepted streams alive and close
 them before closing the scheduler. Streams provide bounded output queues, read
-pause/resume, flush-before-close, and explicit deadlines. This initial transport
-does not yet provide
-Windows named pipes, DNS, TLS, or HTTP downloads.
+pause/resume, flush-before-close, and explicit deadlines. The selector
+transport does not yet provide Windows named pipes, DNS, or TLS; use the
+Chronos peer for named pipes and `sigils/http` for HTTP downloads.
 
 The `sigils/ipc` module also retains the Chronos peer API when the `chronos`
 feature is enabled. A Unix-family Chronos address uses a Unix-domain socket on
