@@ -1,10 +1,12 @@
 import std/assertions
-import sigils/mailboxes
-import sigils/private/sharedptrs
 
 when defined(nimony):
   {.feature: "lenientnils".}
   import std/rawthreads
+  import sigils/nimony/[mailboxes, sharedptrs]
+else:
+  import sigils/mailboxes
+  import threading/smartptrs
 
 type Counted = object
   destructions: ptr int

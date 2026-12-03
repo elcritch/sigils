@@ -1,4 +1,7 @@
-import sigils/[agents, slots]
+when defined(nimony):
+  import sigils/nimony/core
+else:
+  import sigils/[agents, slots]
 
 type Counter*[T] = ref object of Agent
   values*: seq[T]

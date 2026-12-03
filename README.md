@@ -76,8 +76,9 @@ doAssert c.value == 137
 
 ## Nimony prototype
 
-On Nimony 0.6.5 with the C backend, the regular Sigils modules support
-synchronous signals and slots on a single thread.
+On Nimony 0.6.5 with the C backend, `import sigils` loads the Nimony
+runtime for synchronous signals and slots on a single thread. To import
+the signal runtime directly, use `sigils/nimony/core`.
 
 ```nim
 import sigils
@@ -104,10 +105,10 @@ and slots take ordinary value parameters with matching payload types. Slots
 must be nonraising. Connections skip destroyed receivers and deduplicate
 repeated connections. A custom agent destructor must call `destroyAgent`.
 
-For communication between threads, `sigils/threads` exposes the scheduler's
-typed `Mailbox[T]`. A worker can receive a message with `recv` and emit a
-signal to agents it owns. `send` grows the queue and `trySend` enforces its
-configured capacity. On Nimony, `isolate` accepts numbers, booleans,
+For communication between threads, `sigils` and `sigils/nimony/mailboxes`
+expose a typed `Mailbox[T]`. A worker can receive a message with `recv`
+and emit a signal to agents it owns. `send` grows the queue and `trySend`
+enforces its configured capacity. On Nimony, `isolate` accepts numbers, booleans,
 characters and enums. Use `unsafeIsolate` for an owned payload only when
 you can guarantee that transferring it is safe. Nimony mailbox payloads
 must have a default value so extraction can reset the moved-from value.

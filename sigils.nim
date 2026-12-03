@@ -1,14 +1,9 @@
-import sigils/[weakrefs, agents, signals, slots, core]
-export weakrefs, agents, signals, slots, core
-
 when defined(nimony):
-  import sigils/threads
-  export threads
+  import sigils/nimony
+  export nimony
 else:
-  import sigils/actors
-  import sigils/selectors
-  import sigils/collections
-  import sigils/threads
+  import sigils/[weakrefs, agents, actors, signals, slots, selectors, core,
+    collections, threads]
 
   when defined(features.sigils.ipc) and not defined(features.sigils.chronos):
     {.error: "the sigils 'ipc' feature requires the 'chronos' feature".}
@@ -16,7 +11,7 @@ else:
   when defined(features.sigils.ipc) and defined(features.sigils.chronos):
     import sigils/ipc
 
-  export actors, selectors, threads, collections
+  export weakrefs, agents, actors, signals, slots, selectors, threads, core, collections
 
   when defined(features.sigils.ipc) and defined(features.sigils.chronos):
     export ipc

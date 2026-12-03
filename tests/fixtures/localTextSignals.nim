@@ -1,4 +1,4 @@
-import sigils/[signals, slots, core]
+import sigils/nimony/core
 from ./localSignalCounters import Counter, remember
 
 proc changed(source: Counter[int], value: string) {.signal.} = discard

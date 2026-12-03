@@ -1,6 +1,6 @@
 const
   sigilsSigilNameStringEnabled* =
-    defined(nimony) or defined(sigilsSigilNameString) or
+    defined(sigilsSigilNameString) or
     defined(sigils.sigNameAsString) or
     defined(features.sigils.sigNameAsString)
   sigilsSigilNameStackEnabled* = not sigilsSigilNameStringEnabled
