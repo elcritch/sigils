@@ -1,4 +1,4 @@
-## Unreleased
+## 0.40.0
 
 - Add `sigils/http`, queued streaming HTTP downloads with std/async
   (`httpAsync`, OpenSSL) and Chronos (`httpChronos`, BearSSL) backends behind
