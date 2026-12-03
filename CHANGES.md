@@ -4,6 +4,9 @@
   (`httpAsync`, OpenSSL) and Chronos (`httpChronos`, BearSSL) backends behind
   one API. Select the backend with `-d:sigilsHttpBackend` when both features
   are enabled.
+- Add `sigils/transports/selectorStream`: nonblocking TCP (IPv4 and IPv6) and
+  Unix-domain streams on a selector scheduler, with bounded output, read
+  pause and resume, flush-before-close, and deadlines.
 
 ## 0.39.4
 
