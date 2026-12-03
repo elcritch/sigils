@@ -102,6 +102,15 @@ jobs:
               --only-errors -- -d:features.sigils.chronos --cc:${{ matrix.cc }}
           fi
 
+      - name: Check HTTP download backends
+        run: |
+          atlas-run tests ${{ matrix.testBackend && format('--backend:{0}', matrix.testBackend) || '' }} \
+            --only-errors http.nim asyncDownloads.nim chronosDownloads.nim \
+            -- -d:features.sigils.httpAsync -d:features.sigils.httpChronos --cc:${{ matrix.cc }}
+          atlas-run tests ${{ matrix.testBackend && format('--backend:{0}', matrix.testBackend) || '' }} \
+            --only-errors http.nim \
+            -- -d:features.sigils.httpAsync -d:features.sigils.httpChronos -d:sigilsHttpBackend=async --cc:${{ matrix.cc }}
+
       - name: Check runtime isolation and protocol cache lifetime with ORC
         run: |
           atlas-run tests ${{ matrix.testBackend && format('--backend:{0}', matrix.testBackend) || '' }} \
