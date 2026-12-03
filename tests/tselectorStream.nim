@@ -17,6 +17,10 @@ proc onAccepted(self: Observer, stream: SelectorStream) {.slot.} =
   self.accepted = stream
   connect(stream, streamData, self, onData)
 
+proc rejectAccepted(self: Observer, stream: SelectorStream) {.slot.} =
+  self.accepted = stream
+  raise newException(OSError, "receiver failed")
+
 proc onConnected(self: Observer) {.slot.} =
   self.connected = true
 
@@ -48,6 +52,30 @@ suite "selector streams":
     client.close()
     client.close()
     check observer.closed == 1
+    if not observer.accepted.isNil:
+      observer.accepted.close()
+    listener.close()
+    thread.closeSelectorThread()
+
+  test "a failing receiver does not close the listener":
+    let thread = newSigilSelectorThread()
+    setLocalSigilThread(thread)
+    let listener = listenTcp(thread)
+    let observer = Observer()
+    connect(listener, streamAccepted, observer, rejectAccepted)
+    connect(listener, listenerClosed, observer, onClosed)
+    let client = connectTcp(thread, "127.0.0.1", listener.localAddress().port)
+    for i in 0..<200:
+      try:
+        discard thread.poll()
+      except CatchableError:
+        discard
+      if not observer.accepted.isNil:
+        break
+    check not observer.accepted.isNil
+    check observer.closed == 0
+    check listener.localAddress().port.uint16 > 0
+    client.close()
     if not observer.accepted.isNil:
       observer.accepted.close()
     listener.close()

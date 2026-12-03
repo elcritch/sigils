@@ -254,12 +254,20 @@ proc listenerReady(listener: SelectorListener, fd: int, events: set[
     var socket: owned(Socket)
     try:
       listener.socket.accept(socket)
-      socket.getFd().setBlocking(false)
-      let stream = newStream(listener.thread, socket, listener.maxQueuedBytes, false)
-      emit listener.streamAccepted(stream)
     except OSError as error:
       if not wouldBlock(error.errorCode):
         listener.closeWithError(error.msg)
+      return
+    # A failure to set up one accepted connection closes only that socket.
+    var stream: SelectorStream
+    try:
+      socket.getFd().setBlocking(false)
+      stream = newStream(listener.thread, socket, listener.maxQueuedBytes, false)
+    except CatchableError:
+      socket.close()
+      return
+    # Emit outside the handlers above so receiver errors never close the listener.
+    emit listener.streamAccepted(stream)
 
 proc listenTcp*(thread: SigilSelectorThreadPtr, host = "127.0.0.1",
     port = Port(0), maxQueuedBytes = 1024 * 1024): SelectorListener =
