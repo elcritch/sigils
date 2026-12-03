@@ -2,7 +2,7 @@
 ## capacity; trySend provides an explicit bounded admission policy.
 import std/[deques, isolation, locks]
 import threading/smartptrs
-export smartptrs.isNil
+export isolation, smartptrs.isNil
 
 type
   MailboxData[T] = object

@@ -74,6 +74,52 @@ doAssert b.value == 137
 doAssert c.value == 137
 ```
 
+## Nimony prototype
+
+On Nimony 0.6.5 with the C backend, `import sigils` loads the Nimony
+runtime for synchronous signals and slots on a single thread. To import
+the signal runtime directly, use `sigils/nimony/core`.
+
+```nim
+import sigils
+import std/assertions
+
+type Counter[T] = ref object of Agent
+  value: T
+
+proc valueChanged[T](source: Counter[T], value: T) {.signal.} = discard
+
+proc setValue[T](target: Counter[T], value: T) {.slot.} =
+  target.value = value
+
+let source = Counter[int]()
+let target = Counter[int]()
+connect(source, valueChanged, target, setValue)
+emit source.valueChanged(137)
+assert target.value == 137
+disconnect(source, valueChanged, target, setValue)
+```
+
+Declare a signal with an `= discard` body so Nimony can expand it. Signals
+and slots take ordinary value parameters with matching payload types. Slots
+must be nonraising. Connections skip destroyed receivers and deduplicate
+repeated connections. A custom agent destructor must call `destroyAgent`.
+
+For communication between threads, `sigils` and `sigils/nimony/mailboxes`
+expose a typed `Mailbox[T]`. A worker can receive a message with `recv`
+and emit a signal to agents it owns. `send` grows the queue and `trySend`
+enforces its configured capacity. On Nimony, `isolate` accepts numbers, booleans,
+characters and enums. Use `unsafeIsolate` for an owned payload only when
+you can guarantee that transferring it is safe. Nimony mailbox payloads
+must have a default value so extraction can reset the moved-from value.
+
+Actor proxies, thread pools, reactive sigils, sink signal parameters, closure
+slots, selectors, and RPC still require Nim.
+
+Run the local delivery tests with `nimony c -r --path:. tests/tlocalSignals.nim`
+or `atlas-run tests localSignals.nim` on Nim. The threaded round-trip test is
+`nimony c -r --path:. tests/tmailboxThreads.nim`.
+
 ## Alternative Connect for Slots
 
 Sometimes the Nim compiler can't determine the which slot you want to use just by the types passed into the `connect` template. Other times you may want to specify a parent type's slot. 
