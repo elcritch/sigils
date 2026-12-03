@@ -20,6 +20,7 @@ type
   SelectorListener* = ref object of Agent
     thread: SigilSelectorThreadPtr
     socket: Socket
+    domain: Domain
     event: SigilSocketEvent
     maxQueuedBytes: int
     closed: bool
@@ -243,6 +244,20 @@ proc localAddress*(listener: SelectorListener): tuple[host: string, port: Port] 
     raise newException(IOError, "listener is closed")
   listener.socket.getLocalAddr()
 
+proc acceptSocket(listener: SelectorListener): Socket =
+  # std/net's accept passes a sockaddr buffer too small for IPv6 peers, which
+  # Windows rejects. Accept into full address storage instead.
+  var address: Sockaddr_storage
+  var length = SockLen(sizeof(address))
+  let fd = accept(listener.socket.getFd(), cast[ptr SockAddr](addr address),
+    addr length)
+  if fd == osInvalidSocket:
+    raiseOSError(osLastError())
+  when declared(setInheritable):
+    discard fd.setInheritable(false)
+  let protocol = if listener.domain == AF_UNIX: IPPROTO_NONE else: IPPROTO_TCP
+  newSocket(fd, listener.domain, SOCK_STREAM, protocol, buffered = false)
+
 proc listenerReady(listener: SelectorListener, fd: int, events: set[
     Event]) {.slot.} =
   if listener.closed:
@@ -251,9 +266,9 @@ proc listenerReady(listener: SelectorListener, fd: int, events: set[
     listener.closeWithError("listener socket error")
     return
   if Event.Read in events:
-    var socket: owned(Socket)
+    var socket: Socket
     try:
-      listener.socket.accept(socket)
+      socket = listener.acceptSocket()
     except OSError as error:
       if not wouldBlock(error.errorCode):
         listener.closeWithError(error.msg)
@@ -286,7 +301,7 @@ proc listenTcp*(thread: SigilSelectorThreadPtr, host = "127.0.0.1",
     socket.getFd().setBlocking(false)
     socket.bindAddr(port, host)
     socket.listen()
-    result = SelectorListener(thread: thread, socket: socket,
+    result = SelectorListener(thread: thread, socket: socket, domain: domain,
         maxQueuedBytes: maxQueuedBytes)
     result.event = newSigilSocketEvent(thread, socket)
     connect(result.event, socketReady, result, listenerReady)
@@ -326,7 +341,7 @@ when defined(posix):
       socket.bindUnix(path)
       socket.listen()
       result = SelectorListener(thread: thread, socket: socket,
-        maxQueuedBytes: maxQueuedBytes)
+        domain: AF_UNIX, maxQueuedBytes: maxQueuedBytes)
       result.event = newSigilSocketEvent(thread, socket)
       connect(result.event, socketReady, result, listenerReady)
     except:
