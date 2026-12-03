@@ -471,6 +471,12 @@ cancellation (`cancelDownload`, `closeDownloads`) are reported through
 `downloadFinished` too. Both backends follow up to five redirects and apply the
 body limit to every response, including redirects.
 
+On macOS, `-d:ssl` loads the system LibreSSL by default, which fails the
+handshake with many current servers; point the process at OpenSSL 3 (for
+example with `DYLD_LIBRARY_PATH=/opt/homebrew/opt/openssl@3/lib`) or link
+OpenSSL statically. `tests/thttpTls.nim` checks real HTTPS downloads and
+certificate rejection when built with `-d:sigilsNetworkTests`.
+
 Each request uses its own connection. DNS lookups run synchronously on the
 worker thread and cannot be interrupted. The std/async backend compiles the
 installed `std/httpclient` with a guarded fix so malformed status lines become

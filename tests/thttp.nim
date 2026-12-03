@@ -36,6 +36,15 @@ when defined(features.sigils.httpAsync) or defined(features.sigils.httpChronos):
         client.close()
 
   suite "sigils/http (" & HttpBackend & " backend)":
+    test "exports the queue API without internal helpers":
+      check declared(MaxDownloadRedirects)
+      check declared(InvalidDownloadRequest)
+      check not declared(DownloadRequest)
+      check not declared(takePending)
+      check not declared(rejection)
+      check not declared(addHeader)
+      check not declared(redirectUrl)
+
     test "downloads through the selected backend":
       startLocalThreadDefault()
       let home = getCurrentSigilThread()

@@ -7,7 +7,10 @@ import ../[actors, core]
 import common
 import stdlibClient
 
-export common
+export
+  MaxDownloadRedirects, DownloadCancelled, DownloadQueueClosed,
+      DownloadQueueFull,
+  InvalidDownloadRequest, DownloadBodyTooLarge
 
 type
   AsyncDownloadTask = ref object

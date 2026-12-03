@@ -7,7 +7,10 @@ import chronos/apps/http/httpclient
 import ../[actors, core]
 import common
 
-export common
+export
+  MaxDownloadRedirects, DownloadCancelled, DownloadQueueClosed,
+      DownloadQueueFull,
+  InvalidDownloadRequest, DownloadBodyTooLarge
 
 type
   ChronosDownloadTask = ref object
