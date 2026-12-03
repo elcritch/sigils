@@ -434,6 +434,50 @@ threadA.join()
 threadB.join()
 ```
 
+## HTTP downloads
+
+`sigils/http` provides bounded, cancellable download queues that stream
+responses through signals. Enable one or both backends as package features:
+
+| Feature | Runs on | TLS |
+| --- | --- | --- |
+| `httpAsync` | `AsyncSigilThread` (std/asyncdispatch, std/httpclient) | OpenSSL with `-d:ssl` |
+| `httpChronos` | `SigilChronosThread` (Chronos) | BearSSL |
+
+Both backends share one API, so code written against `sigils/http` switches
+backends with a build flag. With both features enabled, Chronos is used unless
+you pass `-d:sigilsHttpBackend=async`; `HttpBackend` reports the choice.
+
+```nim
+import sigils, sigils/http
+
+let worker = newDownloadThread()
+worker.start()
+var queue: DownloadQueue = newDownloadQueue(maxActive = 4, maxBody = 8 * 1024 * 1024)
+let downloads = queue.moveToThread(worker)
+
+connectThreaded(app, startDownload, downloads, enqueueDownload)
+connectThreaded(downloads, downloadHeaders, app, App.onHeaders())
+connectThreaded(downloads, downloadData, app, App.onChunk())
+connectThreaded(downloads, downloadFinished, app, App.onFinished())
+emit app.startDownload(1, "https://example.com/file")
+```
+
+Callers choose a unique nonzero ID for each request. `downloadHeaders` reports
+the final status with lowercase header names, `downloadData` streams body
+chunks, and `downloadFinished` fires once per request with an empty error on
+success. Invalid or duplicate requests, a full or closed queue, and
+cancellation (`cancelDownload`, `closeDownloads`) are reported through
+`downloadFinished` too. Both backends follow up to five redirects and apply the
+body limit to every response, including redirects.
+
+Each request uses its own connection. DNS lookups run synchronously on the
+worker thread and cannot be interrupted. The std/async backend compiles the
+installed `std/httpclient` with a guarded fix so malformed status lines become
+errors instead of defects; a future Nim that changes that code fails to compile
+until the fix is reviewed. A std/async request cancelled while connecting
+finishes after the connection attempt completes.
+
 ## Selectors
 
 Sigils also includes selectors: a dynamic dispatch layer for delegate-style behavior, responder chains, protocols, and method wrappers when a signal is the wrong shape because you need one answer back. See [docs/selectors.md](docs/selectors.md) for the guide and examples. The optional `binny` feature exports protocol contracts through generated native binding modules. [Native library example](examples/protocol_dynlib/README.md)

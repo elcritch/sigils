@@ -1,3 +1,10 @@
+## Unreleased
+
+- Add `sigils/http`, queued streaming HTTP downloads with std/async
+  (`httpAsync`, OpenSSL) and Chronos (`httpChronos`, BearSSL) backends behind
+  one API. Select the backend with `-d:sigilsHttpBackend` when both features
+  are enabled.
+
 ## 0.39.4
 
 - Test Nim 2.4.2 on Ubuntu with GCC and `nim ic`.

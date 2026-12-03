@@ -33,3 +33,9 @@ feature "chronos":
 
 feature "ipc":
   requires "cborious"
+
+feature "httpAsync":
+  discard
+
+feature "httpChronos":
+  requires "https://github.com/status-im/nim-chronos >= 4.4.0"
