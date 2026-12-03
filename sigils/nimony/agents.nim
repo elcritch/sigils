@@ -2,6 +2,7 @@
 
 import std/hashes
 import ./[sigilnames, weakrefs]
+import ../private/subscriptionSearch
 
 export sigilnames, weakrefs
 
@@ -89,30 +90,12 @@ func useLinearSubscriptionScan(subsLen: int): bool {.inline.} =
 func lowerBoundSubscription(
     subs: seq[SubscriptionEntry], sig: SigilName
 ): int {.inline, gcsafe, raises: [].} =
-  var
-    lo = 0
-    hi = subs.len
-  while lo < hi:
-    let mid = (lo + hi) shr 1
-    if compareSigilName(subs[mid].signal, sig) < 0:
-      lo = mid + 1
-    else:
-      hi = mid
-  lo
+  subscriptionBound(subs, sig, compareSigilName, upper = false)
 
 func upperBoundSubscription(
     subs: seq[SubscriptionEntry], sig: SigilName
 ): int {.inline, gcsafe, raises: [].} =
-  var
-    lo = 0
-    hi = subs.len
-  while lo < hi:
-    let mid = (lo + hi) shr 1
-    if compareSigilName(subs[mid].signal, sig) <= 0:
-      lo = mid + 1
-    else:
-      hi = mid
-  lo
+  subscriptionBound(subs, sig, compareSigilName, upper = true)
 
 iterator subscriptionsForSignal(
     subs: seq[SubscriptionEntry], sig: SigilName

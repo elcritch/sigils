@@ -5,6 +5,7 @@ import threading/smartptrs
 import protocol
 import weakrefs
 import debugs
+import ./private/subscriptionSearch
 
 when (NimMajor, NimMinor, NimPatch) < (2, 2, 0):
   {.passc: "-fpermissive".}
@@ -288,30 +289,12 @@ func useLinearSubscriptionScan(subsLen: int): bool {.inline.} =
 proc lowerBoundSubscription(
     subs: seq[SubscriptionEntry], sig: SigilName
 ): int {.inline, gcsafe, raises: [].} =
-  var
-    lo = 0
-    hi = subs.len
-  while lo < hi:
-    let mid = (lo + hi) shr 1
-    if compareSigilName(subs[mid].signal, sig) < 0:
-      lo = mid + 1
-    else:
-      hi = mid
-  lo
+  subscriptionBound(subs, sig, compareSigilName, upper = false)
 
 proc upperBoundSubscription(
     subs: seq[SubscriptionEntry], sig: SigilName
 ): int {.inline, gcsafe, raises: [].} =
-  var
-    lo = 0
-    hi = subs.len
-  while lo < hi:
-    let mid = (lo + hi) shr 1
-    if compareSigilName(subs[mid].signal, sig) <= 0:
-      lo = mid + 1
-    else:
-      hi = mid
-  lo
+  subscriptionBound(subs, sig, compareSigilName, upper = true)
 
 iterator subscriptionsForSignal(
     subs: seq[SubscriptionEntry], sig: SigilName
