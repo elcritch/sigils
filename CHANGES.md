@@ -1,3 +1,9 @@
+## 0.40.1
+
+- Verify the HTTPS server's DNS name or IP address on each stdlib HTTP
+  connection, including redirect targets. Honor `SSL_CERT_FILE` and
+  `SSL_CERT_DIR` for custom CA trust.
+
 ## 0.40.0
 
 - Add `sigils/http`, queued streaming HTTP downloads with std/async

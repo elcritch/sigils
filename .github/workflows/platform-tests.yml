@@ -111,6 +111,13 @@ jobs:
             --only-errors http.nim \
             -- -d:features.sigils.httpAsync -d:features.sigils.httpChronos -d:sigilsHttpBackend=async --cc:${{ matrix.cc }}
 
+      - name: Check stdlib HTTPS peer verification on loopback
+        if: runner.os == 'Linux'
+        run: |
+          atlas-run tests ${{ matrix.testBackend && format('--backend:{0}', matrix.testBackend) || '' }} \
+            --only-errors httpTlsLoopback.nim \
+            -- -d:features.sigils.httpAsync -d:ssl --cc:${{ matrix.cc }}
+
       - name: Check runtime isolation and protocol cache lifetime with ORC
         run: |
           atlas-run tests ${{ matrix.testBackend && format('--backend:{0}', matrix.testBackend) || '' }} \
