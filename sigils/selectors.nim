@@ -3677,16 +3677,30 @@ proc withProtocol*[T: DynamicAgent](
   discard obj.replaceMethods(implementation)
   result = obj
 
+proc installProtocolFactory(
+    obj: DynamicAgent, cache: var CachedProtocol,
+    factory: proc(): ProtocolImplementation {.nimcall.},
+    allowOverride: bool,
+) {.noinline, effectsOf: factory.} =
+  if allowOverride:
+    let replacement = cache.overrideInstaller.load(moAcquire)
+    if not replacement.isNil:
+      cast[ProtocolInstaller](replacement)(obj)
+      return
+
+  if cache.state.load(moAcquire) != ProtocolCacheState.Ready:
+    var implementation = factory()
+    if not cache.cacheProtocol(implementation):
+      discard obj.replaceMethods(implementation)
+      return
+  obj.installCachedProtocol(cache)
+
 template withCachedFactory(obj: typed, cache: var CachedProtocol,
-    factoryCall: untyped): untyped =
+    factoryCall: untyped, allowOverride: static bool = false): untyped =
   block:
-    block install:
-      if cache.state.load(moAcquire) != ProtocolCacheState.Ready:
-        var implementation = factoryCall
-        if not cache.cacheProtocol(implementation):
-          discard obj.replaceMethods(implementation)
-          break install
-      obj.installCachedProtocol(cache)
+    proc build(): ProtocolImplementation {.nimcall.} =
+      factoryCall
+    installProtocolFactory(obj, cache, build, allowOverride)
     obj
 
 proc protocolFactoryPragma(factoryCall, name: NimNode): NimNode =
@@ -3701,17 +3715,10 @@ macro withProtocolFactory(obj, factoryCall: typed): untyped =
   # Use the cache attached to the resolved factory, including inherited overloads.
   let cache = protocolFactoryPragma(factoryCall, bindSym"protocolCache")
   if not cache.isNil:
-    let install = newCall(bindSym"withCachedFactory", obj, cache, factoryCall)
-    if protocolFactoryPragma(factoryCall, bindSym"protocolContract").isNil:
-      return install
-    return quote do:
-      block:
-        let replacement = `cache`.overrideInstaller.load(moAcquire)
-        if replacement.isNil:
-          `install`
-        else:
-          cast[ProtocolInstaller](replacement)(`obj`)
-          `obj`
+    let allowOverride = not protocolFactoryPragma(
+      factoryCall, bindSym"protocolContract").isNil
+    return newCall(bindSym"withCachedFactory", obj, cache, factoryCall,
+      newLit(allowOverride))
   result = quote do:
     `obj`.withProtocol(`factoryCall`)
 
