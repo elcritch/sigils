@@ -8,6 +8,8 @@
 ## Build, Test, and Development
 - Install deps (atlas workspace): `atlas install` (ensure `atlas` is installed and configured for your environment). *Never* use Nimble - it's horrible. *Always* use Atlas and it's `deps/` folder and `nim.cfg` file to see paths.
 - Run all tests: `atlas-run tests`.
+- Use MinGW-w64 GCC (`--cc:gcc`) for Windows builds and tests. Skip MSVC
+  (`--cc:vcc`) support and workarounds. The CI matrix uses GCC on Windows.
 - Run a single test locally:
   - `atlas-run tests reactiveSigil.nim`
 - Helpful flags: `-d:sigilsDebug` for verbose names; define `tsan` to enable ThreadSanitizer per `tests/config.nims`.
