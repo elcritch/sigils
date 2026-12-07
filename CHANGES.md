@@ -6,6 +6,10 @@
 - Remove the unreachable nil check after each receiver conversion. Nim's
   checked conversion raises `ObjectConversionDefect` for a receiver of the
   wrong type, so Sigils no longer raises `ConversionError`.
+- Share local and packed signal delivery across signal types. `emit` passes
+  the argument tuple to one non-generic delivery proc without moving the
+  call, and one subscription loop replaces six template expansions. Yoggy's
+  stripped binary shrinks by about 45 KB.
 - Define `-d:sigilsNilReceiverNoop` to return without dispatching when a slot
   or selector method receives a nil receiver. A selector invocation then
   stays unhandled.

@@ -85,37 +85,81 @@ proc deliverSubscription*(
   else:
     result = sub.tgt[].callMethod(ensureMove(ownedReq), sub)
 
-template callSlotsImpl(
-    obj: Agent, req: SigilRequest, subsIter: untyped,
-        consumeLast: static bool = true
-) =
-  template callSubscription(sub: Subscription, isLast: bool) =
-    {.cast(gcsafe).}:
-      var subReq =
-        if isLast and consumeLast:
-          move(req)
-        else:
-          req.clone(sub.cloneMode)
-      let res = deliverSubscription(sub, ensureMove(subReq), consumeLast and isLast)
-      checkSlotResponse(res)
+type
+  SubscriptionVisitor = proc(
+    sub: Subscription, isLast: bool, context: pointer
+  ) {.nimcall, gcsafe.}
+    ## Delivers one subscription. `context` points at the caller's delivery state.
 
+  LocalPayloadPacker = proc(
+    args: pointer, consume: bool, mode: CloneMode
+  ): SigilParams {.nimcall, gcsafe.}
+
+  PackedDelivery = object
+    req: ptr SigilRequest
+    consumeLast: bool
+
+  LocalDelivery = object
+    procName: SigilName
+    origin: SigilId
+    args: pointer
+    pack: LocalPayloadPacker
+
+proc forEachSubscription(
+    obj: Agent, sig: SigilName, visit: SubscriptionVisitor, context: pointer
+) {.noinline, gcsafe.} =
+  ## Visit `obj`'s subscriptions to `sig`, flagging the final one.
+  # The only expansion of the getSubscriptions iterator on the delivery paths.
   var
     pendingSubscription: Subscription
     hasPendingSubscription = false
-  for subscription in subsIter:
+  for subscription in obj.getSubscriptions(sig):
     # Snapshot the lookahead before the pending slot can mutate the source sequence.
     let nextSubscription = subscription
     if hasPendingSubscription:
-      callSubscription(pendingSubscription, false)
+      visit(pendingSubscription, false, context)
     pendingSubscription = nextSubscription
     hasPendingSubscription = true
-
   if hasPendingSubscription:
-    callSubscription(pendingSubscription, true)
+    visit(pendingSubscription, true, context)
 
-type LocalPayloadPacker = proc(
-  args: pointer, consume: bool, mode: CloneMode
-): SigilParams {.nimcall, gcsafe.}
+proc forEachSubscription(
+    subs: openArray[Subscription], visit: SubscriptionVisitor, context: pointer
+) {.noinline, gcsafe.} =
+  ## Visit a snapshot of subscriptions, flagging the final one.
+  for i in 0 ..< subs.len:
+    visit(subs[i], i == subs.high, context)
+
+proc actorSubscriptions(actor: AgentActor, sig: SigilName): seq[Subscription] =
+  ## Snapshot an actor's subscriptions to `sig` under its lock.
+  actor.ensureActorReady()
+  withLock actor.lock:
+    for sub in actor.getSubscriptions(sig):
+      result.add(sub)
+
+proc deliverPackedSubscription(
+    sub: Subscription, isLast: bool, context: pointer
+) {.nimcall, gcsafe.} =
+  let delivery = cast[ptr PackedDelivery](context)
+  let consumes = isLast and delivery.consumeLast
+  {.cast(gcsafe).}:
+    var subReq =
+      if consumes:
+        move(delivery.req[])
+      else:
+        delivery.req[].clone(sub.cloneMode)
+    let res = deliverSubscription(sub, ensureMove(subReq), consumes)
+    checkSlotResponse(res)
+
+proc callSlotsPacked(obj: Agent, req: var SigilRequest, consumeLast: bool) =
+  # Copy the name: the final delivery may move the request.
+  let procName = req.procName
+  var delivery = PackedDelivery(req: addr req, consumeLast: consumeLast)
+  if obj of AgentActor:
+    let subs = AgentActor(obj).actorSubscriptions(procName)
+    forEachSubscription(subs, deliverPackedSubscription, addr delivery)
+  else:
+    obj.forEachSubscription(procName, deliverPackedSubscription, addr delivery)
 
 proc packLocalPayload[A](
     args: pointer, consume: bool, mode: CloneMode
@@ -127,91 +171,38 @@ proc packLocalPayload[A](
     result = rpcPack(payload[].cloneForDelivery(mode))
 
 proc deliverLocalSubscription(
-    sub: Subscription, procName: SigilName, origin: SigilId,
-    args: pointer, pack: LocalPayloadPacker, isLast: bool
-) {.gcsafe.} =
+    sub: Subscription, isLast: bool, context: pointer
+) {.nimcall, gcsafe.} =
+  let delivery = cast[ptr LocalDelivery](context)
   {.cast(gcsafe).}:
     if not sub.directSlot.isNil and not sub.endpoint.hasDispatcher():
       if sub.endpoint.isNil or sub.endpoint.isAlive:
         if isLast or sub.directSlotClone.isNil:
-          sub.directSlot(sub.tgt[], args)
+          sub.directSlot(sub.tgt[], delivery.args)
         else:
-          sub.directSlotClone(sub.tgt[], args, sub.cloneMode)
+          sub.directSlotClone(sub.tgt[], delivery.args, sub.cloneMode)
     else:
       var req = SigilRequest(
-        kind: Request, procName: procName, origin: origin,
-        params: pack(args, isLast, sub.cloneMode),
+        kind: Request, procName: delivery.procName, origin: delivery.origin,
+        params: delivery.pack(delivery.args, isLast, sub.cloneMode),
       )
       let res = deliverSubscription(sub, ensureMove(req), isLast)
       checkSlotResponse(res)
 
-template callSlotsLocalImpl(
-    procName: SigilName, origin: SigilId, args: pointer,
-    pack: LocalPayloadPacker, subsIter: untyped
-) =
-  var
-    pendingSubscription: Subscription
-    hasPendingSubscription = false
-  for subscription in subsIter:
-    # Snapshot before invoking a slot that may mutate subscriptions.
-    let nextSubscription = subscription
-    if hasPendingSubscription:
-      deliverLocalSubscription(pendingSubscription, procName, origin, args,
-          pack, false)
-    pendingSubscription = nextSubscription
-    hasPendingSubscription = true
-  if hasPendingSubscription:
-    deliverLocalSubscription(pendingSubscription, procName, origin, args, pack, true)
-
 method callSlots*(obj: Agent, req: sink SigilRequest) {.base, gcsafe.} =
-  let procName = req.procName
   var ownedReq = ensureMove(req)
-  callSlotsImpl(obj, ownedReq, obj.getSubscriptions(procName))
-
-method callSlots*(obj: AgentActor, req: sink SigilRequest) {.gcsafe.} =
-  obj.ensureActorReady()
-  let procName = req.procName
-  var subs: seq[Subscription]
-  withLock obj.lock:
-    for sub in obj.getSubscriptions(procName):
-      subs.add(sub)
-  var ownedReq = ensureMove(req)
-  callSlotsImpl(Agent(obj), ownedReq, subs.items)
+  obj.callSlotsPacked(ownedReq, consumeLast = true)
 
 method callSlotsCopy*(obj: Agent, req: SigilRequest) {.base, gcsafe.} =
   ## Dispatch a reusable packed request without consuming its payload.
-  let procName = req.procName
   var ownedReq = req
-  callSlotsImpl(obj, ownedReq, obj.getSubscriptions(procName), false)
+  obj.callSlotsPacked(ownedReq, consumeLast = false)
 
-method callSlotsCopy*(obj: AgentActor, req: SigilRequest) {.gcsafe.} =
-  obj.ensureActorReady()
-  let procName = req.procName
-  var subs: seq[Subscription]
-  withLock obj.lock:
-    for sub in obj.getSubscriptions(procName):
-      subs.add(sub)
-  var ownedReq = req
-  callSlotsImpl(Agent(obj), ownedReq, subs.items, false)
-
-proc dispatchLocalPayload(
+proc emitLocalPayload(
     obj: Agent, procName: SigilName, origin: SigilId, args: pointer,
     pack: LocalPayloadPacker
-) {.gcsafe.} =
-  if obj of AgentActor:
-    let actor = AgentActor(obj)
-    actor.ensureActorReady()
-    var subs: seq[Subscription]
-    withLock actor.lock:
-      for sub in actor.getSubscriptions(procName):
-        subs.add(sub)
-    callSlotsLocalImpl(procName, origin, args, pack, subs.items)
-  else:
-    callSlotsLocalImpl(procName, origin, args, pack, obj.getSubscriptions(procName))
-
-proc callSlotsLocal*[A](
-    obj: Agent, procName: SigilName, origin: SigilId, args: var A
-) {.inline, gcsafe.} =
+) {.noinline, gcsafe.} =
+  ## Deliver a borrowed local payload. Shared by every local signal type.
   # A sole local slot needs no lookahead snapshot. Borrow its entry only until
   # the call: a slot may disconnect itself or destroy the receiver, so nothing
   # in this entry may be read after invoking it. Actors and proxy dispatch keep
@@ -223,11 +214,23 @@ proc callSlotsLocal*[A](
       if not sub.directSlot.isNil and not sub.endpoint.hasDispatcher():
         if sub.endpoint.isNil or sub.endpoint.isAlive:
           {.cast(gcsafe).}:
-            sub.directSlot(sub.tgt[], addr args)
+            sub.directSlot(sub.tgt[], args)
         return
   # The shared dispatcher consumes this borrowed pointer synchronously. Queued
   # deliveries receive an owned SigilParams, never the stack pointer.
-  dispatchLocalPayload(obj, procName, origin, addr args, packLocalPayload[A])
+  var delivery =
+    LocalDelivery(procName: procName, origin: origin, args: args, pack: pack)
+  if obj of AgentActor:
+    let subs = AgentActor(obj).actorSubscriptions(procName)
+    forEachSubscription(subs, deliverLocalSubscription, addr delivery)
+  else:
+    obj.forEachSubscription(procName, deliverLocalSubscription, addr delivery)
+
+proc callSlotsLocal*[A](
+    obj: Agent, procName: SigilName, origin: SigilId, args: var A
+) {.inline, gcsafe.} =
+  ## Deliver `args` to `obj`'s local subscriptions. Slots may move from `args`.
+  emitLocalPayload(obj, procName, origin, addr args, packLocalPayload[A])
 
 proc emit*(call: (Agent | WeakRef[Agent], SigilRequest)) =
   var (obj, req) = call
@@ -237,12 +240,8 @@ proc emit*(call: (Agent | WeakRef[Agent], SigilRequest)) =
     obj.callSlotsCopy(req)
 
 proc emit*[T: Agent, A](call: sink SigilLocalCall[T, A]) =
-  var localCall = ensureMove(call)
-  localCall.source.callSlotsLocal(localCall.procName, localCall.origin,
-      localCall.args)
+  # Slots move from the owned argument tuple in place; `call` is destroyed once.
+  Agent(call.source).callSlotsLocal(call.procName, call.origin, call.args)
 
 proc emit*[T: Agent, A](call: sink SigilLocalCall[WeakRef[T], A]) =
-  var localCall = ensureMove(call)
-  localCall.source[].callSlotsLocal(
-    localCall.procName, localCall.origin, localCall.args
-  )
+  Agent(call.source[]).callSlotsLocal(call.procName, call.origin, call.args)
