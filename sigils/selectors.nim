@@ -16,10 +16,7 @@ export options
 export signals
 
 proc raiseNilReceiver() {.noinline, noreturn.} =
-  raise newException(ValueError, "bad value")
-
-proc raiseInvalidReceiver() {.noinline, noreturn.} =
-  raise newException(ConversionError, "bad cast")
+  raise newException(NilReceiverDefect, "Sigils dispatch received a nil receiver")
 
 type
   Selector*[A, R] = object
@@ -1306,10 +1303,11 @@ when sigilsClosuresEnabled:
             `dynSelf`: DynamicAgent, `invocation`: var Invocation
         ) =
           if `dynSelf` == nil:
-            raiseNilReceiver()
+            when sigilsNilReceiverNoop:
+              return
+            else:
+              raiseNilReceiver()
           let `receiver` = `receiverType`(`dynSelf`)
-          if `receiver` == nil:
-            raiseInvalidReceiver()
           `dispatchBody`
 
         `dynMethod`
@@ -1461,10 +1459,11 @@ proc selectorImplNode(p: NimNode, runtimeSelectorName = ""): NimNode =
     result.add quote do:
       proc `dynProc`(`dynSelf`: DynamicAgent, `invocation`: var Invocation) =
         if `dynSelf` == nil:
-          raiseNilReceiver()
+          when sigilsNilReceiverNoop:
+            return
+          else:
+            raiseNilReceiver()
         let `receiverName` = `receiverType`(`dynSelf`)
-        if `receiverName` == nil:
-          raiseInvalidReceiver()
         `dispatchBody`
 
 macro selectorImpl(p: untyped): untyped =
@@ -1559,10 +1558,11 @@ proc implementMethodBinding(item: NimNode): tuple[defs: seq[NimNode],
   let dynDef = quote do:
     proc `dynProc`(`dynSelf`: DynamicAgent, `invocation`: var Invocation) =
       if `dynSelf` == nil:
-        raiseNilReceiver()
+        when sigilsNilReceiverNoop:
+          return
+        else:
+          raiseNilReceiver()
       let `receiverName` = `receiverType`(`dynSelf`)
-      if `receiverName` == nil:
-        raiseInvalidReceiver()
       `dispatchBody`
 
   result.defs = @[implDef, dynDef]
@@ -3431,10 +3431,11 @@ proc toDynamicMethod*[T: DynamicAgent, A, R](
 ): DynamicMethod =
   result = proc(self: DynamicAgent, invocation: var Invocation) =
     if self == nil:
-      raiseNilReceiver()
+      when sigilsNilReceiverNoop:
+        return
+      else:
+        raiseNilReceiver()
     let obj = T(self)
-    if obj == nil:
-      raiseInvalidReceiver()
     var packedArgs: A
     let args {.cursor.} = borrowInvocationArgs(packedArgs, invocation)
     invocation.setResult(fn(obj, args))
@@ -3444,10 +3445,11 @@ proc toDynamicMethod*[T: DynamicAgent, A, R](
 ): DynamicMethod =
   result = proc(self: DynamicAgent, invocation: var Invocation) =
     if self == nil:
-      raiseNilReceiver()
+      when sigilsNilReceiverNoop:
+        return
+      else:
+        raiseNilReceiver()
     let obj = T(self)
-    if obj == nil:
-      raiseInvalidReceiver()
     var packedArgs: A
     let args {.cursor.} = borrowInvocationArgs(packedArgs, invocation)
     invocation.setResult(fn(obj, args))

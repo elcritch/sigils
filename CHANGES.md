@@ -1,3 +1,21 @@
+## 0.41.0
+
+- Slot and selector dispatch to a nil receiver raises `NilReceiverDefect`
+  instead of `ValueError`. With `--panics:on`, callers of these generated
+  procs no longer check Nim's error flag after each call.
+- Remove the unreachable nil check after each receiver conversion. Nim's
+  checked conversion raises `ObjectConversionDefect` for a receiver of the
+  wrong type, so Sigils no longer raises `ConversionError`.
+- Share local and packed signal delivery across signal types. `emit` passes
+  the argument tuple to one non-generic delivery proc without moving the
+  call, and one subscription loop replaces six template expansions. Yoggy's
+  stripped binary shrinks by about 45 KB.
+- Replace the README's basic example with one where a `TypeA` signal updates
+  a `TypeB` slot (#91).
+- Define `-d:sigilsNilReceiverNoop` to return without dispatching when a slot
+  or selector method receives a nil receiver. A selector invocation then
+  stays unhandled.
+
 ## 0.40.1
 
 - Verify the HTTPS server's DNS name or IP address on each stdlib HTTP

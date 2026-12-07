@@ -6,6 +6,13 @@ export agents
 
 const SigilDebugSlots {.strdefine: "sigils.DebugSlots".}: string = ""
 
+const sigilsNilReceiverNoop* {.booldefine.} = false
+  ## Return without dispatching when a slot or selector method receives a nil
+  ## receiver. By default, Sigils raises `NilReceiverDefect`.
+
+type NilReceiverDefect* = object of NilAccessDefect
+  ## Raised when a slot or selector method receives a nil receiver.
+
 proc firstArgument(params: NimNode): (NimNode, NimNode) =
   if params.len() == 1:
     error("Slots must take an Agent as the first argument.", params)
@@ -108,10 +115,7 @@ proc updateProcsSig(
       ch.updateProcsSig(isPublic, gens, procLineInfo)
 
 proc raiseNilReceiver() {.noinline, noreturn.} =
-  raise newException(ValueError, "bad value")
-
-proc raiseInvalidReceiver() {.noinline, noreturn.} =
-  raise newException(ConversionError, "bad cast")
+  raise newException(NilReceiverDefect, "Sigils dispatch received a nil receiver")
 
 proc raiseNoncopyableSlotPayload() {.noinline, noreturn.} =
   raise newException(ValueError, "slot payload is not copyable")
@@ -296,10 +300,11 @@ macro rpcImpl*(p: untyped, publish: untyped, qarg: untyped): untyped =
     let agentSlotImpl = quote:
       proc slot(context: Agent, params: SigilParams) {.nimcall.} =
         if context == nil:
-          raiseNilReceiver()
+          when sigilsNilReceiverNoop:
+            return
+          else:
+            raiseNilReceiver()
         let `objId` = `contextType`(context)
-        if `objId` == nil:
-          raiseInvalidReceiver()
         when `tupTyp` isnot tuple[]:
           var `paramsIdent`: `tupTyp`
           when `hasSinkPayload`:
@@ -325,10 +330,11 @@ macro rpcImpl*(p: untyped, publish: untyped, qarg: untyped): untyped =
     let directSlotImpl = quote:
       proc directSlot(context: Agent, rawArgs: pointer) {.nimcall.} =
         if context == nil:
-          raiseNilReceiver()
+          when sigilsNilReceiverNoop:
+            return
+          else:
+            raiseNilReceiver()
         let `objId` = `contextType`(context)
-        if `objId` == nil:
-          raiseInvalidReceiver()
         when `tupTyp` isnot tuple[]:
           let `localArgsIdent` = cast[ptr `tupTyp`](rawArgs)
         `localMcall`
@@ -338,10 +344,11 @@ macro rpcImpl*(p: untyped, publish: untyped, qarg: untyped): untyped =
           context: Agent, rawArgs: pointer, `cloneModeIdent`: CloneMode
       ) {.nimcall.} =
         if context == nil:
-          raiseNilReceiver()
+          when sigilsNilReceiverNoop:
+            return
+          else:
+            raiseNilReceiver()
         let `objId` = `contextType`(context)
-        if `objId` == nil:
-          raiseInvalidReceiver()
         when `tupTyp` isnot tuple[]:
           let `rawArgsIdent` = cast[ptr `tupTyp`](rawArgs)
           discard `cloneModeIdent`
