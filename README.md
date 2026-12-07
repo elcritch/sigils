@@ -39,65 +39,66 @@ requires Nim 2.2.12 or later. See the [Merenda protocol benchmarks](benchmarks/R
 
 ## Examples
 
+A `TypeA` agent announces changes to its value, and a `TypeB` agent receives
+them:
+
 ```nim
 import sigils
 
 type
-  Counter*[T] = ref object of Agent
-    value: T
+  TypeA = ref object of Agent
+    value: int
 
-proc valueChanged*[T](tp: Counter[T], val: T) {.signal.}
+  TypeB = ref object of Agent
+    value: int
 
-proc setValue*[T](self: Counter[T], value: T) {.slot.} =
-  echo "setValue! ", value
-  if self.value != value:
-    # we want to be careful not to set circular triggers
-    self.value = value
-    emit self.valueChanged(value)
+# Declare a signal that TypeA emits.
+proc valueChanged(self: TypeA, value: int) {.signal.}
 
-var
-  a = Counter[uint]()
-  b = Counter[uint]()
-  c = Counter[uint]()
+# Declare a TypeB slot that receives the new value.
+proc updateValue(self: TypeB, value: int) {.slot.} =
+  self.value = value
+  echo "TypeB received: ", value
 
-connect(a, valueChanged,
-        b, setValue)
-connect(a, valueChanged,
-        c, setValue)
+# Update TypeA's value and emit the signal.
+proc setValue(self: TypeA, value: int) =
+  self.value = value
+  emit self.valueChanged(value)
 
-doAssert b.value == 0
-doAssert c.value == 0
-emit a.valueChanged(137)
+let a = TypeA()
+let b = TypeB()
 
-doAssert a.value == 0
+# Connect TypeA's signal to TypeB's slot.
+connect(a, valueChanged, b, updateValue)
+
+# Updating `a` updates `b` through the connection.
+a.setValue(137)
+
+doAssert a.value == 137
 doAssert b.value == 137
-doAssert c.value == 137
 ```
 
 ## Alternative Connect for Slots
 
-Sometimes the Nim compiler can't determine the which slot you want to use just by the types passed into the `connect` template. Other times you may want to specify a parent type's slot. 
+Sometimes the Nim compiler can't determine which slot you want from the types passed to `connect`. Other times you may want to name a parent type's slot.
 
-The `{.slot.}` pragma generates some helper procs for these scenarios to allow you to ensure the specific slot passed to `connect`. These helpers procs take the type of their agent (the target) as the first argument. It looks like this:
+For these cases, the `{.slot.}` pragma generates a helper proc that takes the receiver type as its first argument. Pass it to `connect` to choose the slot explicitly:
 
 ```nim
-let b = Counter[uint]()
-connect(a, valueChanged,
-        b, Counter[uint].setValue)
+let c = TypeB()
+connect(a, valueChanged, c, TypeB.updateValue)
 
-a.setValue(42) # we can directly call `setValue` which will then call emit
+a.setValue(42)
 
-doAssert a.value == 42
 doAssert b.value == 42
+doAssert c.value == 42
 ```
 
-The `{.signal.}` pragma generates these provide several helper procs to make it easy to get the type of the signal argument. The `SignalTypes` types is used as the first argument to differentiate from normal invocation of signals. Here are some examples: 
+The `{.signal.}` and `{.slot.}` pragmas also generate helpers that return the payload type. Pass `SignalTypes` as the first argument to distinguish them from ordinary calls:
 
 ```nim
-test "signal / slot types":
-  doAssert SignalTypes.avgChanged(Counter[uint]) is (float, )
-  doAssert SignalTypes.valueChanged(Counter[uint]) is (uint, )
-  doAssert SignalTypes.setValue(Counter[uint]) is (uint, )
+doAssert SignalTypes.valueChanged(TypeA) is (int, )
+doAssert SignalTypes.updateValue(TypeB) is (int, )
 ```
 
 ## Threads

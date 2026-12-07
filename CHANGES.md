@@ -10,6 +10,8 @@
   the argument tuple to one non-generic delivery proc without moving the
   call, and one subscription loop replaces six template expansions. Yoggy's
   stripped binary shrinks by about 45 KB.
+- Replace the README's basic example with one where a `TypeA` signal updates
+  a `TypeB` slot (#91).
 - Define `-d:sigilsNilReceiverNoop` to return without dispatching when a slot
   or selector method receives a nil receiver. A selector invocation then
   stays unhandled.
