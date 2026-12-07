@@ -32,3 +32,8 @@ suite "nil receivers":
     else:
       expect NilReceiverDefect:
         dynamicMethod(nil, invocation)
+
+  test "slot dispatch to a receiver of the wrong type":
+    let slot = Receiver.setValue()
+    expect ObjectConversionDefect:
+      slot(Agent(), rpcPack((1, )))

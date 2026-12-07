@@ -1,10 +1,11 @@
 ## 0.41.0
 
 - Slot and selector dispatch to a nil receiver raises `NilReceiverDefect`
-  instead of `ValueError`. A receiver of the wrong type raises
-  `ObjectConversionDefect` instead of `ConversionError`. With `--panics:on`,
-  callers of these generated procs no longer check Nim's error flag after
-  each call.
+  instead of `ValueError`. With `--panics:on`, callers of these generated
+  procs no longer check Nim's error flag after each call.
+- Remove the unreachable nil check after each receiver conversion. Nim's
+  checked conversion raises `ObjectConversionDefect` for a receiver of the
+  wrong type, so Sigils no longer raises `ConversionError`.
 - Define `-d:sigilsNilReceiverNoop` to return without dispatching when a slot
   or selector method receives a nil receiver. A selector invocation then
   stays unhandled.

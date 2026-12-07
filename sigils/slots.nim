@@ -117,11 +117,6 @@ proc updateProcsSig(
 proc raiseNilReceiver() {.noinline, noreturn.} =
   raise newException(NilReceiverDefect, "Sigils dispatch received a nil receiver")
 
-proc raiseInvalidReceiver() {.noinline, noreturn.} =
-  raise newException(
-    ObjectConversionDefect, "Sigils dispatch received a receiver of the wrong type"
-  )
-
 proc raiseNoncopyableSlotPayload() {.noinline, noreturn.} =
   raise newException(ValueError, "slot payload is not copyable")
 
@@ -310,8 +305,6 @@ macro rpcImpl*(p: untyped, publish: untyped, qarg: untyped): untyped =
           else:
             raiseNilReceiver()
         let `objId` = `contextType`(context)
-        if `objId` == nil:
-          raiseInvalidReceiver()
         when `tupTyp` isnot tuple[]:
           var `paramsIdent`: `tupTyp`
           when `hasSinkPayload`:
@@ -342,8 +335,6 @@ macro rpcImpl*(p: untyped, publish: untyped, qarg: untyped): untyped =
           else:
             raiseNilReceiver()
         let `objId` = `contextType`(context)
-        if `objId` == nil:
-          raiseInvalidReceiver()
         when `tupTyp` isnot tuple[]:
           let `localArgsIdent` = cast[ptr `tupTyp`](rawArgs)
         `localMcall`
@@ -358,8 +349,6 @@ macro rpcImpl*(p: untyped, publish: untyped, qarg: untyped): untyped =
           else:
             raiseNilReceiver()
         let `objId` = `contextType`(context)
-        if `objId` == nil:
-          raiseInvalidReceiver()
         when `tupTyp` isnot tuple[]:
           let `rawArgsIdent` = cast[ptr `tupTyp`](rawArgs)
           discard `cloneModeIdent`

@@ -18,11 +18,6 @@ export signals
 proc raiseNilReceiver() {.noinline, noreturn.} =
   raise newException(NilReceiverDefect, "Sigils dispatch received a nil receiver")
 
-proc raiseInvalidReceiver() {.noinline, noreturn.} =
-  raise newException(
-    ObjectConversionDefect, "Sigils dispatch received a receiver of the wrong type"
-  )
-
 type
   Selector*[A, R] = object
     ## A typed runtime method name.
@@ -1313,8 +1308,6 @@ when sigilsClosuresEnabled:
             else:
               raiseNilReceiver()
           let `receiver` = `receiverType`(`dynSelf`)
-          if `receiver` == nil:
-            raiseInvalidReceiver()
           `dispatchBody`
 
         `dynMethod`
@@ -1471,8 +1464,6 @@ proc selectorImplNode(p: NimNode, runtimeSelectorName = ""): NimNode =
           else:
             raiseNilReceiver()
         let `receiverName` = `receiverType`(`dynSelf`)
-        if `receiverName` == nil:
-          raiseInvalidReceiver()
         `dispatchBody`
 
 macro selectorImpl(p: untyped): untyped =
@@ -1572,8 +1563,6 @@ proc implementMethodBinding(item: NimNode): tuple[defs: seq[NimNode],
         else:
           raiseNilReceiver()
       let `receiverName` = `receiverType`(`dynSelf`)
-      if `receiverName` == nil:
-        raiseInvalidReceiver()
       `dispatchBody`
 
   result.defs = @[implDef, dynDef]
@@ -3447,8 +3436,6 @@ proc toDynamicMethod*[T: DynamicAgent, A, R](
       else:
         raiseNilReceiver()
     let obj = T(self)
-    if obj == nil:
-      raiseInvalidReceiver()
     var packedArgs: A
     let args {.cursor.} = borrowInvocationArgs(packedArgs, invocation)
     invocation.setResult(fn(obj, args))
@@ -3463,8 +3450,6 @@ proc toDynamicMethod*[T: DynamicAgent, A, R](
       else:
         raiseNilReceiver()
     let obj = T(self)
-    if obj == nil:
-      raiseInvalidReceiver()
     var packedArgs: A
     let args {.cursor.} = borrowInvocationArgs(packedArgs, invocation)
     invocation.setResult(fn(obj, args))
