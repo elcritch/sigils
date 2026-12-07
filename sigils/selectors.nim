@@ -16,10 +16,12 @@ export options
 export signals
 
 proc raiseNilReceiver() {.noinline, noreturn.} =
-  raise newException(ValueError, "bad value")
+  raise newException(NilReceiverDefect, "Sigils dispatch received a nil receiver")
 
 proc raiseInvalidReceiver() {.noinline, noreturn.} =
-  raise newException(ConversionError, "bad cast")
+  raise newException(
+    ObjectConversionDefect, "Sigils dispatch received a receiver of the wrong type"
+  )
 
 type
   Selector*[A, R] = object
@@ -1306,7 +1308,10 @@ when sigilsClosuresEnabled:
             `dynSelf`: DynamicAgent, `invocation`: var Invocation
         ) =
           if `dynSelf` == nil:
-            raiseNilReceiver()
+            when sigilsNilReceiverNoop:
+              return
+            else:
+              raiseNilReceiver()
           let `receiver` = `receiverType`(`dynSelf`)
           if `receiver` == nil:
             raiseInvalidReceiver()
@@ -1461,7 +1466,10 @@ proc selectorImplNode(p: NimNode, runtimeSelectorName = ""): NimNode =
     result.add quote do:
       proc `dynProc`(`dynSelf`: DynamicAgent, `invocation`: var Invocation) =
         if `dynSelf` == nil:
-          raiseNilReceiver()
+          when sigilsNilReceiverNoop:
+            return
+          else:
+            raiseNilReceiver()
         let `receiverName` = `receiverType`(`dynSelf`)
         if `receiverName` == nil:
           raiseInvalidReceiver()
@@ -1559,7 +1567,10 @@ proc implementMethodBinding(item: NimNode): tuple[defs: seq[NimNode],
   let dynDef = quote do:
     proc `dynProc`(`dynSelf`: DynamicAgent, `invocation`: var Invocation) =
       if `dynSelf` == nil:
-        raiseNilReceiver()
+        when sigilsNilReceiverNoop:
+          return
+        else:
+          raiseNilReceiver()
       let `receiverName` = `receiverType`(`dynSelf`)
       if `receiverName` == nil:
         raiseInvalidReceiver()
@@ -3431,7 +3442,10 @@ proc toDynamicMethod*[T: DynamicAgent, A, R](
 ): DynamicMethod =
   result = proc(self: DynamicAgent, invocation: var Invocation) =
     if self == nil:
-      raiseNilReceiver()
+      when sigilsNilReceiverNoop:
+        return
+      else:
+        raiseNilReceiver()
     let obj = T(self)
     if obj == nil:
       raiseInvalidReceiver()
@@ -3444,7 +3458,10 @@ proc toDynamicMethod*[T: DynamicAgent, A, R](
 ): DynamicMethod =
   result = proc(self: DynamicAgent, invocation: var Invocation) =
     if self == nil:
-      raiseNilReceiver()
+      when sigilsNilReceiverNoop:
+        return
+      else:
+        raiseNilReceiver()
     let obj = T(self)
     if obj == nil:
       raiseInvalidReceiver()

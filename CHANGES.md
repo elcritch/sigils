@@ -1,3 +1,14 @@
+## 0.41.0
+
+- Slot and selector dispatch to a nil receiver raises `NilReceiverDefect`
+  instead of `ValueError`. A receiver of the wrong type raises
+  `ObjectConversionDefect` instead of `ConversionError`. With `--panics:on`,
+  callers of these generated procs no longer check Nim's error flag after
+  each call.
+- Define `-d:sigilsNilReceiverNoop` to return without dispatching when a slot
+  or selector method receives a nil receiver. A selector invocation then
+  stays unhandled.
+
 ## 0.40.1
 
 - Verify the HTTPS server's DNS name or IP address on each stdlib HTTP

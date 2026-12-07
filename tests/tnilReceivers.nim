@@ -1,0 +1,34 @@
+import std/unittest
+
+import sigils/protocol
+import sigils/slots
+import sigils/selectors
+
+type
+  Receiver = ref object of DynamicAgent
+    value: int
+
+proc setValue(self: Receiver, value: int) {.slot.} =
+  self.value = value
+
+proc addValue(self: Receiver, value: int): int =
+  self.value + value
+
+suite "nil receivers":
+  test "slot dispatch to a nil receiver":
+    let slot = Receiver.setValue()
+    when sigilsNilReceiverNoop:
+      slot(nil, rpcPack((1, )))
+    else:
+      expect NilReceiverDefect:
+        slot(nil, rpcPack((1, )))
+
+  test "dynamic method dispatch to a nil receiver":
+    let dynamicMethod = toDynamicMethod(addValue)
+    var invocation = initInvocation(toSigilName("addValue"), 1)
+    when sigilsNilReceiverNoop:
+      dynamicMethod(nil, invocation)
+      check not invocation.handled
+    else:
+      expect NilReceiverDefect:
+        dynamicMethod(nil, invocation)
