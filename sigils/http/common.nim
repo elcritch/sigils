@@ -26,6 +26,8 @@ type
     httpMethod*: DownloadMethod
     headers*: seq[(string, string)]
       ## Request headers, such as ``Cookie`` or ``Content-Type``.
+      ## The backend sets request framing from ``body``. Caller-supplied
+      ## ``Content-Length`` and ``Transfer-Encoding`` are rejected.
     body*: string
     reportRedirects*: bool
       ## Report a 3xx response, with its ``location`` header, instead of
@@ -53,7 +55,8 @@ proc isValidHeader(name, value: string): bool =
 
 proc isValidOptions*(options: DownloadOptions): bool =
   for (name, value) in options.headers:
-    if not isValidHeader(name, value):
+    if not isValidHeader(name, value) or
+        name.toLowerAscii() in ["content-length", "transfer-encoding"]:
       return false
   true
 
@@ -83,7 +86,7 @@ proc redirected*(
 ): DownloadOptions =
   ## The options for following a redirect from ``current`` to ``target``.
   ## A 303, or a 301 or 302 answering a POST, becomes a GET without a body,
-  ## as browsers do. Credentials are not sent to another origin.
+  ## as browsers do. A different origin gets its own Host and no credentials.
   result = options
   if (status == 303 and options.httpMethod != dmHead) or
       (status in [301, 302] and options.httpMethod == dmPost):
@@ -91,13 +94,13 @@ proc redirected*(
     result.body = ""
     result.headers = @[]
     for (name, value) in options.headers:
-      if name.toLowerAscii() notin ["content-type", "content-length"]:
+      if name.toLowerAscii() != "content-type":
         result.headers.add (name, value)
   if parseUri(current).origin != parseUri(target).origin:
     let headers = move result.headers
     for (name, value) in headers:
       if name.toLowerAscii() notin
-          ["authorization", "cookie", "proxy-authorization"]:
+          ["authorization", "cookie", "host", "proxy-authorization"]:
         result.headers.add (name, value)
 
 proc addHeader*(headers: var Table[string, string], name, value: string) =

@@ -3,11 +3,12 @@
 - HTTP download queues take an `enqueueRequest` slot with `DownloadOptions`:
   a method, request headers such as `Cookie`, a body, and `reportRedirects`
   to report a 3xx response with its `location` instead of following it.
-  `enqueueDownload` still sends a plain GET. A header with a line break is
-  rejected with `InvalidDownloadRequest`.
+  `enqueueDownload` still sends a plain GET. The backend sets framing from
+  the body. Headers with line breaks and caller-supplied `Content-Length`
+  and `Transfer-Encoding` are rejected with `InvalidDownloadRequest`.
 - A followed 303, or a 301 or 302 answering a POST, is sent as a GET without
-  a body, and `Cookie` and `Authorization` headers are dropped when a
-  redirect leaves the origin.
+  a body. Redirects to another origin drop `Cookie`, `Authorization`, and
+  `Proxy-Authorization` and generate a new `Host` header.
 - Repeated `set-cookie` response headers are joined with a newline instead
   of ", ", since a cookie's `Expires` date contains commas.
 

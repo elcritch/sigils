@@ -1,17 +1,33 @@
 when defined(features.sigils.httpAsync) or defined(features.sigils.httpChronos):
-  import std/[nativesockets, net, os, strutils, tables, unittest]
+  import std/[monotimes, nativesockets, net, os, strutils, tables, times, unittest]
   import sigils
   import sigils/http
 
-  type Observer = ref object of Agent
-    finished: bool
-    status: int
-    contentType, body, error: string
-    responseHeaders: Table[string, string]
+  const
+    FixtureTimeout = initDuration(seconds = 5)
+    SmallResponse = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n" &
+      "Connection: close\r\n\r\nok"
+
+  type
+    Observer = ref object of Agent
+      finished: bool
+      status: int
+      contentType, body, error: string
+      responseHeaders: Table[string, string]
+
+    ResponseStep = object
+      fd: SocketHandle
+      response: string
+
+    ServerArgs = object
+      steps: seq[ResponseStep]
+      requests: ptr Channel[string]
+      deadline: MonoTime
 
   proc submit(self: Observer, id: uint64, url: string) {.signal.}
   proc submitRequest(self: Observer, id: uint64, url: string,
       options: DownloadOptions) {.signal.}
+  proc closeQueue(self: Observer) {.signal.}
   proc headers(self: Observer, id: uint64, status: int,
       headers: Table[string, string]) {.slot.} =
     self.status = status
@@ -23,91 +39,107 @@ when defined(features.sigils.httpAsync) or defined(features.sigils.httpChronos):
     self.error = error
     self.finished = true
 
-  proc serve(fd: SocketHandle) {.thread.} =
-    var accepted = osInvalidSocket
-    for i in 0..<1000:
-      accepted = nativesockets.accept(fd)[0]
-      if accepted != osInvalidSocket: break
-      sleep(2)
-    if accepted != osInvalidSocket:
-      let client = newSocket(accepted, buffered = false)
-      try:
-        var data = newString(1024)
-        discard client.recv(addr data[0], data.len)
-        client.send("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n" &
-          "Content-Length: 5\r\nConnection: close\r\n\r\nhello")
-      finally:
-        client.close()
+  proc newLoopbackListener(): Socket =
+    result = newSocket(buffered = false)
+    result.bindAddr(Port(0), "127.0.0.1")
+    result.listen()
+    result.getFd().setBlocking(false)
 
-  var requests: Channel[string]
-  requests.open()
+  proc loopbackUrl(listener: Socket, path: string): string =
+    "http://127.0.0.1:" & $listener.getLocalAddr()[1].uint16 & path
 
-  proc readRequest(client: Socket): string =
-    ## Read one request's head and its Content-Length body.
-    var data = newString(4096)
-    while true:
-      let count = client.recv(addr data[0], data.len)
-      if count <= 0:
-        return
-      result.add data[0 ..< count]
-      let headEnd = result.find("\r\n\r\n")
-      if headEnd >= 0:
-        var length = 0
-        for line in result[0 ..< headEnd].splitLines():
-          if line.toLowerAscii().startsWith("content-length:"):
-            length = line.split(':', 1)[1].strip().parseInt()
-        if result.len >= headEnd + 4 + length:
-          return
+  proc reply(listener: Socket, response: string): ResponseStep =
+    ResponseStep(fd: listener.getFd(), response: response)
 
-  proc serveAll(args: (SocketHandle, seq[string])) {.thread.} =
-    ## Answer one connection per response, reporting each request read.
-    let (fd, responses) = args
-    for response in responses:
+  proc readRequest(client: Socket, deadline: MonoTime): string =
+    ## Read the headers and Content-Length body within the fixture deadline.
+    var byte: char
+    while result.len < 4096:
+      let remaining = (deadline - getMonoTime()).inMilliseconds.int
+      if remaining <= 0 or client.recv(addr byte, 1, remaining) != 1:
+        return ""
+      result.add(byte)
+      if result.endsWith("\r\n\r\n"):
+        break
+    if not result.endsWith("\r\n\r\n"):
+      return ""
+    for line in result.splitLines():
+      if line.toLowerAscii().startsWith("content-length:"):
+        let length = line.split(':', 1)[1].strip().parseInt()
+        let remaining = (deadline - getMonoTime()).inMilliseconds.int
+        if length < 0 or length > 4096 or remaining <= 0:
+          return ""
+        let body = client.recv(length, timeout = remaining)
+        if body.len != length:
+          return ""
+        result.add(body)
+        break
+
+  proc serve(args: ServerArgs) {.thread.} =
+    for step in args.steps:
       var accepted = osInvalidSocket
-      for i in 0..<1500:
-        accepted = nativesockets.accept(fd)[0]
-        if accepted != osInvalidSocket: break
-        sleep(2)
+      while getMonoTime() < args.deadline:
+        accepted = nativesockets.accept(step.fd)[0]
+        if accepted != osInvalidSocket:
+          break
+        sleep(1)
       if accepted == osInvalidSocket:
         return
       let client = newSocket(accepted, buffered = false)
       try:
-        requests.send(client.readRequest())
-        client.send(response)
+        let request = client.readRequest(args.deadline)
+        if request.len == 0:
+          return
+        args.requests[].send(request)
+        client.send(step.response)
+      except CatchableError:
+        return
       finally:
         client.close()
 
-  proc runRequest(observer: Observer, responses: seq[string],
-      path: string, options: DownloadOptions) =
-    ## Send one request to a local server that answers with ``responses``.
+  proc runRequest(
+    observer: Observer, url: string, steps: openArray[ResponseStep],
+    options = DownloadOptions(), useEnqueueDownload = false,
+  ): seq[string] =
+    startLocalThreadDefault()
     let home = getCurrentSigilThread()
-    let listener = newSocket(buffered = false)
-    listener.bindAddr(Port(0), "127.0.0.1")
-    listener.listen()
-    listener.getFd().setBlocking(false)
-    let port = listener.getLocalAddr()[1]
-    var server: Thread[(SocketHandle, seq[string])]
-    createThread(server, serveAll, (listener.getFd(), responses))
+    let deadline = getMonoTime() + FixtureTimeout
+    var requests: Channel[string]
+    requests.open()
+    defer: requests.close()
+    var server: Thread[ServerArgs]
+    createThread(server, serve, ServerArgs(
+      steps: @steps, requests: addr requests, deadline: deadline))
     let worker = newDownloadThread()
     worker.start()
     block:
       var queue: DownloadQueue = newDownloadQueue()
-      let proxy = queue.moveToThread(worker)
+      var proxy = queue.moveToThread(worker)
+      connectThreaded(observer, submit, proxy, enqueueDownload)
       connectThreaded(observer, submitRequest, proxy, enqueueRequest)
+      connectThreaded(observer, closeQueue, proxy, closeDownloads)
       connectThreaded(proxy, downloadHeaders, observer, Observer.headers())
       connectThreaded(proxy, downloadData, observer, Observer.chunk())
       connectThreaded(proxy, downloadFinished, observer,
           Observer.recordFinished())
-      emit observer.submitRequest(
-        1, "http://127.0.0.1:" & $port.uint16 & path, options)
-      for i in 0..<30_000:
+      if useEnqueueDownload:
+        emit observer.submit(1, url)
+      else:
+        emit observer.submitRequest(1, url, options)
+      while not observer.finished and getMonoTime() < deadline:
         discard home.poll(NonBlocking)
-        if observer.finished: break
-        sleep(2)
-    worker.stop()
+        if not observer.finished:
+          sleep(1)
+      emit observer.closeQueue()
+      proxy = nil
+    worker.stop(drain = true)
     worker.join()
     server.joinThread()
-    listener.close()
+    for _ in steps:
+      let received = requests.tryRecv()
+      if not received.dataAvailable:
+        break
+      result.add(received.msg)
 
   suite "sigils/http (" & HttpBackend & " backend)":
     test "exports the queue API without internal helpers":
@@ -120,58 +152,38 @@ when defined(features.sigils.httpAsync) or defined(features.sigils.httpChronos):
       check not declared(redirectUrl)
 
     test "downloads through the selected backend":
-      startLocalThreadDefault()
-      let home = getCurrentSigilThread()
-      let listener = newSocket(buffered = false)
-      listener.bindAddr(Port(0), "127.0.0.1")
-      listener.listen()
-      listener.getFd().setBlocking(false)
-      let port = listener.getLocalAddr()[1]
-      var server: Thread[SocketHandle]
-      createThread(server, serve, listener.getFd())
-      let worker = newDownloadThread()
-      worker.start()
-      block:
-        var queue: DownloadQueue = newDownloadQueue()
-        let proxy = queue.moveToThread(worker)
-        let observer = Observer()
-        connectThreaded(observer, submit, proxy, enqueueDownload)
-        connectThreaded(proxy, downloadHeaders, observer, Observer.headers())
-        connectThreaded(proxy, downloadData, observer, Observer.chunk())
-        connectThreaded(proxy, downloadFinished, observer,
-            Observer.recordFinished())
-        emit observer.submit(1, "http://127.0.0.1:" & $port.uint16 & "/")
-        for i in 0..<1500:
-          discard home.poll(NonBlocking)
-          if observer.finished: break
-          sleep(2)
-        check observer.finished
-        check observer.error == ""
-        check observer.status == 200
-        check observer.contentType == "text/plain"
-        check observer.body == "hello"
-      worker.stop()
-      worker.join()
-      server.joinThread()
-      listener.close()
+      let listener = newLoopbackListener()
+      defer: listener.close()
+      let observer = Observer()
+      discard observer.runRequest(listener.loopbackUrl("/"),
+        [listener.reply("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n" &
+          "Content-Length: 5\r\nConnection: close\r\n\r\nhello")],
+        useEnqueueDownload = true)
+      require observer.finished
+      check observer.error == ""
+      check observer.status == 200
+      check observer.contentType == "text/plain"
+      check observer.body == "hello"
 
     test "posts a form with headers and reports a redirect":
-      startLocalThreadDefault()
+      let listener = newLoopbackListener()
+      defer: listener.close()
       let observer = Observer()
-      observer.runRequest(@["HTTP/1.1 302 Found\r\nLocation: /done\r\n" &
+      let requests = observer.runRequest(listener.loopbackUrl("/login"),
+        [listener.reply("HTTP/1.1 302 Found\r\nLocation: /done\r\n" &
           "Set-Cookie: user=a; Expires=Wed, 09 Dec 2026 10:00:00 GMT\r\n" &
           "Set-Cookie: theme=dark\r\n" &
-          "Content-Length: 0\r\nConnection: close\r\n\r\n"],
-        "/login",
+          "Content-Length: 0\r\nConnection: close\r\n\r\n")],
         DownloadOptions(
           httpMethod: dmPost, body: "acct=a&pw=b", reportRedirects: true,
           headers: @[("Cookie", "session=1"),
             ("Content-Type", "application/x-www-form-urlencoded")],
         ),
       )
-      check observer.finished
+      require observer.finished
       check observer.error == ""
-      let request = requests.recv()
+      require requests.len == 1
+      let request = requests[0]
       check request.startsWith("POST /login HTTP/1.1\r\n")
       check "\r\ncookie: session=1\r\n" in request.toLowerAscii()
       check request.endsWith("\r\n\r\nacct=a&pw=b")
@@ -181,26 +193,72 @@ when defined(features.sigils.httpAsync) or defined(features.sigils.httpChronos):
         "user=a; Expires=Wed, 09 Dec 2026 10:00:00 GMT\ntheme=dark"
 
     test "follows a 303 after a POST with a GET that keeps its cookie":
-      startLocalThreadDefault()
+      let listener = newLoopbackListener()
+      defer: listener.close()
       let observer = Observer()
-      observer.runRequest(@[
-          "HTTP/1.1 303 See Other\r\nLocation: /next\r\n" &
-            "Content-Length: 0\r\nConnection: close\r\n\r\n",
-          "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n" &
-            "Connection: close\r\n\r\nok"],
-        "/vote",
+      let requests = observer.runRequest(listener.loopbackUrl("/vote"), [
+          listener.reply("HTTP/1.1 303 See Other\r\nLocation: /next\r\n" &
+            "Content-Length: 0\r\nConnection: close\r\n\r\n"),
+          listener.reply(SmallResponse)],
         DownloadOptions(httpMethod: dmPost, body: "id=1",
           headers: @[("Cookie", "session=1")]),
       )
-      check observer.finished
+      require observer.finished
       check observer.error == ""
-      check requests.recv().startsWith("POST /vote HTTP/1.1\r\n")
-      let followed = requests.recv()
+      require requests.len == 2
+      check requests[0].startsWith("POST /vote HTTP/1.1\r\n")
+      let followed = requests[1]
       check followed.startsWith("GET /next HTTP/1.1\r\n")
       check "\r\ncookie: session=1\r\n" in followed.toLowerAscii()
       check followed.endsWith("\r\n\r\n")
       check observer.status == 200
       check observer.body == "ok"
+
+    test "regenerates Host and removes credentials on cross-origin redirects":
+      let source = newLoopbackListener()
+      defer: source.close()
+      let target = newLoopbackListener()
+      defer: target.close()
+      let observer = Observer()
+      let requests = observer.runRequest(source.loopbackUrl("/start"), [
+          source.reply("HTTP/1.1 302 Found\r\nLocation: " & target.loopbackUrl(
+              "/next") &
+            "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"),
+          target.reply(SmallResponse)],
+        DownloadOptions(headers: @[("hOsT", "source.example"),
+          ("Authorization", "Bearer fixture"), ("Cookie", "session=1"),
+          ("Proxy-Authorization", "Bearer fixture"), ("Accept", "text/plain")]),
+      )
+      require observer.finished
+      check observer.error == ""
+      check observer.status == 200
+      require requests.len == 2
+      let initial = requests[0].toLowerAscii()
+      check "\r\nhost: source.example\r\n" in initial
+      check "\r\nauthorization: bearer fixture\r\n" in initial
+      check "\r\ncookie: session=1\r\n" in initial
+      check "\r\nproxy-authorization: bearer fixture\r\n" in initial
+      let followed = requests[1].toLowerAscii()
+      let targetPort = $target.getLocalAddr()[1].uint16
+      check followed.startsWith("get /next http/1.1\r\n")
+      check "\r\nhost: 127.0.0.1\r\n" in followed or
+        "\r\nhost: 127.0.0.1:" & targetPort & "\r\n" in followed
+      check "source.example" notin followed
+      check "\r\nauthorization:" notin followed
+      check "\r\ncookie:" notin followed
+      check "\r\nproxy-authorization:" notin followed
+      check "\r\naccept: text/plain\r\n" in followed
+
+    test "rejects caller-supplied request framing headers regardless of case":
+      startLocalThreadDefault()
+      for header in [("cOnTeNt-LeNgTh", "0"), ("tRaNsFeR-eNcOdInG", "identity")]:
+        let observer = Observer()
+        let queue = newDownloadQueue()
+        connect(queue, downloadFinished, observer, recordFinished)
+        queue.enqueueRequest(1, "http://127.0.0.1:1/", DownloadOptions(
+          httpMethod: dmPost, headers: @[header]))
+        check observer.finished
+        check observer.error == InvalidDownloadRequest
 
     test "rejects a header that could split the request":
       startLocalThreadDefault()
