@@ -1,5 +1,5 @@
 when defined(features.sigils.httpChronos):
-  import std/[nativesockets, net, os, tables, unittest]
+  import std/[nativesockets, net, os, strutils, tables, unittest]
   import sigils
   import sigils/threadChronos
   import sigils/http/chronosDownloads
@@ -7,14 +7,18 @@ when defined(features.sigils.httpChronos):
   type Observer = ref object of Agent
     finished: bool
     status: int
-    body, error: string
+    body, error, effectiveUrl: string
     completions: Table[uint64, string]
 
   proc submit(self: Observer, id: uint64, url: string) {.signal.}
+  proc submitWithOptions(self: Observer, id: uint64, url: string,
+      options: DownloadOptions) {.signal.}
   proc cancel(self: Observer, id: uint64) {.signal.}
   proc headers(self: Observer, id: uint64, status: int,
       headers: Table[string, string]) {.slot.} =
     self.status = status
+  proc responseUrl(self: Observer, id: uint64, url: string) {.slot.} =
+    self.effectiveUrl = url
   proc chunk(self: Observer, id: uint64, data: string) {.slot.} =
     self.body.add(data)
   proc recordFinished(self: Observer, id: uint64, error: string) {.slot.} =
@@ -40,6 +44,10 @@ when defined(features.sigils.httpChronos):
   proc serve(fd: SocketHandle) {.thread.} =
     serveResponse(fd, "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello")
 
+  proc serveLargeHeader(fd: SocketHandle) {.thread.} =
+    serveResponse(fd, "HTTP/1.1 200 OK\r\nX-Padding: " & "a".repeat(10_000) &
+      "\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello")
+
   proc serveLargeRedirect(fd: SocketHandle) {.thread.} =
     serveResponse(fd, "HTTP/1.1 302 Found\r\nLocation: /final\r\n" &
       "Content-Length: 5\r\nConnection: close\r\n\r\nhello")
@@ -49,8 +57,9 @@ when defined(features.sigils.httpChronos):
       "Content-Length: 1\r\nConnection: close\r\n\r\nx")
     serve(fd)
 
-  proc runRedirect(serverProc: proc(fd: SocketHandle) {.thread.}, maxBody: int):
-      tuple[finished: bool, status: int, body, error: string] =
+  proc runRedirect(serverProc: proc(fd: SocketHandle) {.thread.}, maxBody: int,
+      options = DownloadOptions()):
+      tuple[finished: bool, status: int, body, error, effectiveUrl: string] =
     startLocalThreadDefault()
     let home = getCurrentSigilThread()
     let listener = newSocket(buffered = false)
@@ -66,18 +75,19 @@ when defined(features.sigils.httpChronos):
       var queue = newChronosDownloadQueue(maxBody = maxBody)
       let proxy = queue.moveToThread(worker)
       let observer = Observer()
-      connectThreaded(observer, submit, proxy, enqueueDownload)
+      connectThreaded(observer, submitWithOptions, proxy, enqueueRequest)
+      connectThreaded(proxy, downloadResponseUrl, observer, Observer.responseUrl())
       connectThreaded(proxy, downloadHeaders, observer, Observer.headers())
       connectThreaded(proxy, downloadData, observer, Observer.chunk())
       connectThreaded(proxy, downloadFinished, observer,
           Observer.recordFinished())
-      emit observer.submit(1, "http://127.0.0.1:" & $port.uint16 & "/")
+      emit observer.submitWithOptions(1, "http://127.0.0.1:" & $port.uint16 & "/", options)
       for i in 0..<1500:
         discard home.poll(NonBlocking)
         if observer.finished: break
         sleep(2)
       result = (observer.finished, observer.status, observer.body,
-          observer.error)
+          observer.error, observer.effectiveUrl)
     worker.stop()
     worker.join()
     server.joinThread()
@@ -106,6 +116,17 @@ when defined(features.sigils.httpChronos):
       check response.status == 200
       check response.body == "hello"
       check response.error == ""
+      check response.effectiveUrl.endsWith("/final")
+
+    test "allows a larger response header for a request":
+      let limited = runRedirect(serveLargeHeader, maxBody = 5)
+      check limited.finished
+      check limited.status == 0
+      let enlarged = runRedirect(serveLargeHeader, maxBody = 5,
+        options = DownloadOptions(maxResponseHeadersSize: 32 * 1024))
+      check enlarged.finished
+      check enlarged.status == 200
+      check enlarged.body == "hello"
 
     test "streams a queued request on a helper thread":
       startLocalThreadDefault()

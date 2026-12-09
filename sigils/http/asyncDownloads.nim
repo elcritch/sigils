@@ -24,6 +24,10 @@ type
     maxActive, maxPending, maxBody: int
     closed, pumping: bool
 
+proc downloadResponseUrl*(queue: AsyncDownloadQueue, id: uint64,
+    url: string) {.signal.}
+  ## The final response URL, emitted immediately before downloadHeaders.
+
 proc downloadHeaders*(
   queue: AsyncDownloadQueue, id: uint64, status: int,
   headers: Table[string, string],
@@ -85,6 +89,7 @@ proc perform(
         var headers = initTable[string, string]()
         for name, value in response.headers.pairs:
           headers.addHeader(name, value)
+        emit queue.downloadResponseUrl(item.id, currentUrl)
         emit queue.downloadHeaders(item.id, status, headers)
       var total = 0
       while not task.cancelled:

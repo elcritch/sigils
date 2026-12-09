@@ -32,6 +32,8 @@ type
     reportRedirects*: bool
       ## Report a 3xx response, with its ``location`` header, instead of
       ## following it.
+    maxResponseHeadersSize*: Natural
+      ## Chronos response header limit in bytes. Zero uses its default.
 
   DownloadRequest* = object
     id*: uint64
