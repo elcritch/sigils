@@ -23,6 +23,10 @@ type
     maxActive, maxPending, maxBody: int
     closed, pumping: bool
 
+proc downloadResponseUrl*(queue: ChronosDownloadQueue, id: uint64,
+    url: string) {.signal.}
+  ## The final response URL, emitted immediately before downloadHeaders.
+
 proc downloadHeaders*(
   queue: ChronosDownloadQueue, id: uint64, status: int,
   headers: Table[string, string],
@@ -66,6 +70,7 @@ proc newRequest(
 ): HttpClientRequestRef {.raises: [ValueError].} =
   HttpClientRequestRef.new(
     session, url, options.httpMethod.chronosMethod(),
+    maxResponseHeadersSize = max(HttpMaxHeadersSize, options.maxResponseHeadersSize),
     headers = options.headers, body = options.body.toOpenArrayByte(0,
         options.body.high),
   ).valueOr:
@@ -103,6 +108,7 @@ proc perform(
         for name, value in response.headers.stringItems():
           headers.addHeader(name, value)
         {.cast(raises: [CatchableError]).}:
+          emit queue.downloadResponseUrl(item.id, currentUrl)
           emit queue.downloadHeaders(item.id, status, headers)
       reader = response.getBodyReader()
       var total = 0

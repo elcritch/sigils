@@ -1,3 +1,7 @@
+## 0.41.2
+
+- HTTP download queues report the final response URL and allow a per-request Chronos response header limit.
+
 ## 0.41.1
 
 - HTTP download queues take an `enqueueRequest` slot with `DownloadOptions`:
