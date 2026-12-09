@@ -1,3 +1,16 @@
+## 0.41.1
+
+- HTTP download queues take an `enqueueRequest` slot with `DownloadOptions`:
+  a method, request headers such as `Cookie`, a body, and `reportRedirects`
+  to report a 3xx response with its `location` instead of following it.
+  `enqueueDownload` still sends a plain GET. A header with a line break is
+  rejected with `InvalidDownloadRequest`.
+- A followed 303, or a 301 or 302 answering a POST, is sent as a GET without
+  a body, and `Cookie` and `Authorization` headers are dropped when a
+  redirect leaves the origin.
+- Repeated `set-cookie` response headers are joined with a newline instead
+  of ", ", since a cookie's `Expires` date contains commas.
+
 ## 0.41.0
 
 - Slot and selector dispatch to a nil receiver raises `NilReceiverDefect`

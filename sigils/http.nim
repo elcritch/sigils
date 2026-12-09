@@ -3,7 +3,7 @@
 ## Enable the ``httpAsync`` (std/asyncdispatch, OpenSSL with ``-d:ssl``) or
 ## ``httpChronos`` (Chronos, BearSSL) package feature. Both backends share one
 ## API: ``newDownloadThread``, ``newDownloadQueue``, the ``enqueueDownload``,
-## ``cancelDownload`` and ``closeDownloads`` slots, and the
+## ``enqueueRequest``, ``cancelDownload`` and ``closeDownloads`` slots, and the
 ## ``downloadHeaders``, ``downloadData`` and ``downloadFinished`` signals.
 ##
 ## When both features are enabled, Chronos is selected unless

@@ -10,7 +10,7 @@ import common
 export
   MaxDownloadRedirects, DownloadCancelled, DownloadQueueClosed,
       DownloadQueueFull,
-  InvalidDownloadRequest, DownloadBodyTooLarge
+  InvalidDownloadRequest, DownloadBodyTooLarge, DownloadMethod, DownloadOptions
 
 type
   ChronosDownloadTask = ref object
@@ -27,7 +27,8 @@ proc downloadHeaders*(
   queue: ChronosDownloadQueue, id: uint64, status: int,
   headers: Table[string, string],
 ) {.signal.}
-  ## Response status and lowercase headers for the final response.
+  ## Response status and lowercase headers for the final response. Repeated
+  ## headers are joined with ", ", and repeated ``set-cookie`` with "\n".
 proc downloadData*(queue: ChronosDownloadQueue, id: uint64,
     data: string) {.signal.}
   ## A chunk of the final response body.
@@ -51,6 +52,25 @@ proc newChronosDownloadQueue*(
 
 proc pump(queue: ChronosDownloadQueue) {.gcsafe.}
 
+proc chronosMethod(httpMethod: DownloadMethod): HttpMethod =
+  case httpMethod
+  of dmGet: MethodGet
+  of dmHead: MethodHead
+  of dmPost: MethodPost
+  of dmPut: MethodPut
+  of dmPatch: MethodPatch
+  of dmDelete: MethodDelete
+
+proc newRequest(
+    session: HttpSessionRef, url: string, options: DownloadOptions
+): HttpClientRequestRef {.raises: [ValueError].} =
+  HttpClientRequestRef.new(
+    session, url, options.httpMethod.chronosMethod(),
+    headers = options.headers, body = options.body.toOpenArrayByte(0,
+        options.body.high),
+  ).valueOr:
+    raise newException(ValueError, error)
+
 proc perform(
     queue: ChronosDownloadQueue, item: DownloadRequest,
         task: ChronosDownloadTask
@@ -66,14 +86,15 @@ proc perform(
       flags = {HttpClientFlag.NewConnectionAlways},
       maxRedirections = MaxDownloadRedirects,
     )
-    request = HttpClientRequestRef.new(session, item.url).valueOr:
-      raise newException(ValueError, error)
+    var options = item.options
+    request = session.newRequest(item.url, options)
     var currentUrl = item.url
     var redirects = 0
     while not task.cancelled:
       response = await request.send()
       let status = response.status
-      let follow = status.isRedirectStatus() and redirects < MaxDownloadRedirects
+      let follow = status.isRedirectStatus() and
+        not options.reportRedirects and redirects < MaxDownloadRedirects
       var nextUrl = ""
       if follow:
         nextUrl = redirectUrl(currentUrl, response.headers.getString("location"))
@@ -106,10 +127,10 @@ proc perform(
       response = nil
       if not follow:
         break
-      let next = request.redirect(parseUri(nextUrl)).valueOr:
-        raise newException(ValueError, error)
+      options = options.redirected(status, currentUrl, nextUrl)
       await request.closeWait()
-      request = next
+      request = nil
+      request = session.newRequest(nextUrl, options)
       currentUrl = move nextUrl
       inc redirects
   except CancelledError:
@@ -146,17 +167,25 @@ proc pump(queue: ChronosDownloadQueue) {.gcsafe.} =
   finally:
     queue.pumping = false
 
-proc enqueueDownload*(queue: ChronosDownloadQueue, id: uint64,
-    url: string) {.slot.} =
-  ## Submit a unique nonzero ID. Rejections are reported by downloadFinished.
+proc enqueueRequest*(queue: ChronosDownloadQueue, id: uint64, url: string,
+    options: DownloadOptions) {.slot.} =
+  ## Submit a request with a unique nonzero ID, sent as ``options`` says.
+  ## Rejections, such as a header with a line break, are reported by
+  ## downloadFinished.
   let error = queue.pending.rejection(
-    id in queue.active, queue.closed, queue.maxPending, id, url
+    id in queue.active, queue.closed, queue.maxPending, id, url, options
   )
   if error.len > 0:
     emit queue.downloadFinished(id, error)
     return
-  queue.pending.addLast(DownloadRequest(id: id, url: url))
+  queue.pending.addLast(DownloadRequest(id: id, url: url, options: options))
   queue.pump()
+
+proc enqueueDownload*(queue: ChronosDownloadQueue, id: uint64,
+    url: string) {.slot.} =
+  ## Submit a GET with a unique nonzero ID. Rejections are reported by
+  ## downloadFinished.
+  queue.enqueueRequest(id, url, DownloadOptions())
 
 proc cancelTask(task: ChronosDownloadTask) =
   task.cancelled = true
