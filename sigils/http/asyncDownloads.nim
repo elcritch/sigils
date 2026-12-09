@@ -10,7 +10,7 @@ import stdlibClient
 export
   MaxDownloadRedirects, DownloadCancelled, DownloadQueueClosed,
       DownloadQueueFull,
-  InvalidDownloadRequest, DownloadBodyTooLarge
+  InvalidDownloadRequest, DownloadBodyTooLarge, DownloadMethod, DownloadOptions
 
 type
   AsyncDownloadTask = ref object
@@ -28,7 +28,8 @@ proc downloadHeaders*(
   queue: AsyncDownloadQueue, id: uint64, status: int,
   headers: Table[string, string],
 ) {.signal.}
-  ## Response status and lowercase headers for the final response.
+  ## Response status and lowercase headers for the final response. Repeated
+  ## headers are joined with ", ", and repeated ``set-cookie`` with "\n".
 proc downloadData*(queue: AsyncDownloadQueue, id: uint64,
     data: string) {.signal.}
   ## A chunk of the final response body.
@@ -52,17 +53,31 @@ proc newAsyncDownloadQueue*(
 
 proc pump(queue: AsyncDownloadQueue)
 
+proc stdlibMethod(httpMethod: DownloadMethod): HttpMethod =
+  case httpMethod
+  of dmGet: HttpGet
+  of dmHead: HttpHead
+  of dmPost: HttpPost
+  of dmPut: HttpPut
+  of dmPatch: HttpPatch
+  of dmDelete: HttpDelete
+
 proc perform(
     queue: AsyncDownloadQueue, item: DownloadRequest, task: AsyncDownloadTask
 ) {.async.} =
   var failure = ""
   try:
     var currentUrl = item.url
+    var options = item.options
     var redirects = 0
     while not task.cancelled:
-      let response = await task.client.get(currentUrl)
+      let response = await task.client.request(
+        currentUrl, options.httpMethod.stdlibMethod(), options.body,
+        newHttpHeaders(options.headers),
+      )
       let status = response.code.int
-      let follow = status.isRedirectStatus() and redirects < MaxDownloadRedirects
+      let follow = status.isRedirectStatus() and
+        not options.reportRedirects and redirects < MaxDownloadRedirects
       var nextUrl = ""
       if follow:
         nextUrl = redirectUrl(currentUrl, response.headers.getOrDefault("Location"))
@@ -85,6 +100,7 @@ proc perform(
         break
       task.client.close()
       task.client = newAsyncHttpClient(maxRedirects = 0)
+      options = options.redirected(status, currentUrl, nextUrl)
       currentUrl = move nextUrl
       inc redirects
   except CatchableError as error:
@@ -118,17 +134,25 @@ proc pump(queue: AsyncDownloadQueue) =
   finally:
     queue.pumping = false
 
-proc enqueueDownload*(queue: AsyncDownloadQueue, id: uint64,
-    url: string) {.slot.} =
-  ## Submit a unique nonzero ID. Rejections are reported by downloadFinished.
+proc enqueueRequest*(queue: AsyncDownloadQueue, id: uint64, url: string,
+    options: DownloadOptions) {.slot.} =
+  ## Submit a request with a unique nonzero ID, sent as ``options`` says.
+  ## Rejections, such as a header with a line break, are reported by
+  ## downloadFinished.
   let error = queue.pending.rejection(
-    id in queue.active, queue.closed, queue.maxPending, id, url
+    id in queue.active, queue.closed, queue.maxPending, id, url, options
   )
   if error.len > 0:
     emit queue.downloadFinished(id, error)
     return
-  queue.pending.addLast(DownloadRequest(id: id, url: url))
+  queue.pending.addLast(DownloadRequest(id: id, url: url, options: options))
   queue.pump()
+
+proc enqueueDownload*(queue: AsyncDownloadQueue, id: uint64,
+    url: string) {.slot.} =
+  ## Submit a GET with a unique nonzero ID. Rejections are reported by
+  ## downloadFinished.
+  queue.enqueueRequest(id, url, DownloadOptions())
 
 proc watchCancellation(task: AsyncDownloadTask) {.async.} =
   # std/httpclient cannot close its socket until async dial has completed.

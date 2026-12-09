@@ -12,9 +12,31 @@ const
   InvalidDownloadRequest* = "invalid or duplicate download request"
   DownloadBodyTooLarge* = "HTTP response exceeds body limit"
 
-type DownloadRequest* = object
-  id*: uint64
-  url*: string
+type
+  DownloadMethod* = enum
+    dmGet = "GET"
+    dmHead = "HEAD"
+    dmPost = "POST"
+    dmPut = "PUT"
+    dmPatch = "PATCH"
+    dmDelete = "DELETE"
+
+  DownloadOptions* = object
+    ## How to send a request. The default is a GET that follows redirects.
+    httpMethod*: DownloadMethod
+    headers*: seq[(string, string)]
+      ## Request headers, such as ``Cookie`` or ``Content-Type``.
+      ## The backend sets request framing from ``body``. Caller-supplied
+      ## ``Content-Length`` and ``Transfer-Encoding`` are rejected.
+    body*: string
+    reportRedirects*: bool
+      ## Report a 3xx response, with its ``location`` header, instead of
+      ## following it.
+
+  DownloadRequest* = object
+    id*: uint64
+    url*: string
+    options*: DownloadOptions
 
 proc isHttpUrl(uri: Uri): bool =
   uri.scheme.toLowerAscii() in ["http", "https"] and uri.hostname.len > 0
@@ -23,6 +45,20 @@ proc isValidDownloadUrl*(url: string): bool =
   ## Accept absolute HTTP and HTTPS URLs without control line breaks.
   url.len > 0 and not url.contains({'\r', '\n', '\0'}) and
     parseUri(url).isHttpUrl()
+
+proc isValidHeader(name, value: string): bool =
+  ## Accept an HTTP token name and a value without line breaks.
+  const TokenChars = {'!', '#', '$', '%', '&', '\'', '*', '+', '-', '.', '^', '_',
+    '`', '|', '~'} + Digits + Letters
+  name.len > 0 and name.allCharsInSet(TokenChars) and
+    not value.contains({'\r', '\n', '\0'})
+
+proc isValidOptions*(options: DownloadOptions): bool =
+  for (name, value) in options.headers:
+    if not isValidHeader(name, value) or
+        name.toLowerAscii() in ["content-length", "transfer-encoding"]:
+      return false
+  true
 
 proc isRedirectStatus*(status: int): bool =
   status in [301, 302, 303, 307, 308]
@@ -37,11 +73,43 @@ proc redirectUrl*(current, location: string): string =
     raise newException(ValueError, "invalid HTTP redirect location")
   $target
 
+proc origin(uri: Uri): (string, string, string) =
+  let scheme = uri.scheme.toLowerAscii()
+  let port =
+    if uri.port.len > 0: uri.port
+    elif scheme == "https": "443"
+    else: "80"
+  (scheme, uri.hostname.toLowerAscii(), port)
+
+proc redirected*(
+    options: DownloadOptions, status: int, current, target: string
+): DownloadOptions =
+  ## The options for following a redirect from ``current`` to ``target``.
+  ## A 303, or a 301 or 302 answering a POST, becomes a GET without a body,
+  ## as browsers do. A different origin gets its own Host and no credentials.
+  result = options
+  if (status == 303 and options.httpMethod != dmHead) or
+      (status in [301, 302] and options.httpMethod == dmPost):
+    result.httpMethod = dmGet
+    result.body = ""
+    result.headers = @[]
+    for (name, value) in options.headers:
+      if name.toLowerAscii() != "content-type":
+        result.headers.add (name, value)
+  if parseUri(current).origin != parseUri(target).origin:
+    let headers = move result.headers
+    for (name, value) in headers:
+      if name.toLowerAscii() notin
+          ["authorization", "cookie", "host", "proxy-authorization"]:
+        result.headers.add (name, value)
+
 proc addHeader*(headers: var Table[string, string], name, value: string) =
-  ## Store a response header under its lowercase name, joining repeats.
+  ## Store a response header under its lowercase name, joining repeats with
+  ## ", ". Repeated ``set-cookie`` headers are joined with "\n" instead,
+  ## since a cookie's ``Expires`` date contains commas.
   let key = name.toLowerAscii()
   if key in headers:
-    headers[key].add(", " & value)
+    headers[key].add((if key == "set-cookie": "\n" else: ", ") & value)
   else:
     headers[key] = value
 
@@ -63,12 +131,13 @@ proc takePending*(pending: var Deque[DownloadRequest], id: uint64): bool =
 
 proc rejection*(
     pending: Deque[DownloadRequest], isActive, closed: bool,
-    maxPending: int, id: uint64, url: string,
+    maxPending: int, id: uint64, url: string, options = DownloadOptions(),
 ): string =
   ## Return why a request cannot be queued, or an empty string.
   if closed:
     DownloadQueueClosed
-  elif id == 0 or isActive or id in pending or not isValidDownloadUrl(url):
+  elif id == 0 or isActive or id in pending or not isValidDownloadUrl(url) or
+      not options.isValidOptions():
     InvalidDownloadRequest
   elif pending.len >= maxPending:
     DownloadQueueFull
