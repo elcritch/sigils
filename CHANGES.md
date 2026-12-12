@@ -1,4 +1,4 @@
-## Unreleased
+## 0.42.0
 
 - `SigilName` now defaults to Nim's `string`. Enable `sigNameAsStackString`
   to restore `StackString[48]`. Only that feature requires `stack_strings`.
