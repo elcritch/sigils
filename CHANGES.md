@@ -1,3 +1,10 @@
+## Unreleased
+
+- Generated protocols that supply every required selector now check conformance
+  once per factory. Partial implementations still check each receiver.
+- Selector sends retain only the active method and skip dispatch frames for
+  single methods when no override is active.
+
 ## 0.41.2
 
 - HTTP download queues report the final response URL and allow a per-request Chronos response header limit.

@@ -1,4 +1,5 @@
-## Measure parallel installation and dispatch of generated protocols.
+## Measure protocol installation and dispatch. Use -d:protocolSerial to time
+## creation and steady-state dispatch separately on one thread.
 import std/[atomics, monotimes, times]
 import sigils/selectors
 
@@ -66,5 +67,40 @@ proc measure(workerCount: int) =
   echo "workers=", workerCount, " ns_per_agent=",
     elapsed.float / (workerCount * iterations).float
 
-for workers in [1, 2, 4, 8]:
-  measure(workers)
+when defined(protocolSerial):
+  const
+    installCount = 500_000
+    callCount = 4_000_000
+
+  proc measureDispatch(label: string, receiver: BenchReceiver) =
+    doAssert receiver.first == 42 and receiver.eighth == 49
+    var total = 0'i64
+    when defined(nimAllocStats):
+      let before = getAllocStats()
+    let start = getMonoTime()
+    for i in 0 ..< callCount div 2:
+      total += receiver.first + receiver.eighth
+    let elapsed = (getMonoTime() - start).inNanoseconds
+    when defined(nimAllocStats):
+      let allocations = getAllocStats() - before
+      echo label, " calls=", callCount, " ", allocations
+    doAssert total == (42 + 49) * (callCount div 2)
+    echo label, " ns_per_call=", elapsed.float / callCount.float
+
+  proc measureSerial() =
+    let generated = install(42) # Warm both protocol caches.
+    var total = 0'i64
+    let start = getMonoTime()
+    for i in 0 ..< installCount:
+      total += install(i).value
+    let elapsed = (getMonoTime() - start).inNanoseconds
+    doAssert total == int64(installCount) * (installCount - 1) div 2
+    echo "install ns_per_agent=", elapsed.float / installCount.float
+    measureDispatch("generated", generated)
+    measureDispatch("explicit", BenchReceiver(value: 42)
+      .withProtocol(BenchReceiver.proto()).withProtocol(Adds.init()))
+
+  measureSerial()
+else:
+  for workers in [1, 2, 4, 8]:
+    measure(workers)

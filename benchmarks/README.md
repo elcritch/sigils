@@ -85,6 +85,38 @@ trie for every new view. Remembering the merged root made repeated
 construction 2.8× faster than that prototype and saved another 4,800 bytes
 per view. This workload measures construction and selector dispatch in isolation.
 
+### Single-threaded protocol installation and dispatch
+
+With `-d:protocolSerial`, `protocolCacheScaling.nim` times installation and
+dispatch separately. After warming the caches it creates and releases 500,000
+agents, each with two protocols. It then times four million selector calls
+on each of two receivers. The first uses `withProto().withProtocol(Adds)`.
+The second installs explicit implementation values, which use per-agent
+method stacks. Both alternate between the same two integer getters.
+
+```sh
+nim c -r -d:release --mm:arc --threads:on --path:. -d:protocolSerial \
+  --out:/tmp/sigils-protocol-serial benchmarks/protocolCacheScaling.nim
+```
+
+Add `-d:nimAllocStats` in a separate build to count allocations during
+each dispatch loop. The counters add overhead, so use the first build for
+timings. Use `-d:sigilsSigilNameString` to repeat with string selector names.
+
+On an Apple M3 Pro, the same serial benchmark ran against `0d070a5` and
+the optimized implementation with Nim 2.4.3, Thetos 0.17.1, and stack names.
+Both release builds used the flags above plus `--debuginfo:on --linedir:on`.
+The machine was busy, so the table reports process CPU time and instructions
+for the whole benchmark. These are medians of ten runs after three warmups
+with Hyperfine 2.0. Allocation counts come from separate instrumented builds.
+
+| Metric | `0d070a5` | Optimized |
+| --- | ---: | ---: |
+| CPU time | 783 ms | 494 ms |
+| Instructions retired | 12.50 billion | 6.56 billion |
+| Allocations in four million generated calls | 4,000,000 | 0 |
+| Allocations in four million explicit calls | 4,000,000 | 0 |
+
 ### Protocol cache scaling
 
 `protocolCacheScaling.nim` measures concurrent installation of two generated

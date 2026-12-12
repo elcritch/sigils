@@ -12,6 +12,11 @@ proc methodTop*[Method](
 ): Method {.inline, gcsafe, raises: [].} =
   store.topValue(selector)
 
+proc methodTop*[Method](
+    store: SelectorMethodStore[Method], selector: SigilName, index: var int
+): Method {.inline, gcsafe, raises: [].} =
+  store.topValue(selector, index)
+
 proc methodStackCopy*[Method](
     store: SelectorMethodStore[Method], selector: SigilName
 ): seq[Method] {.gcsafe, raises: [].} =

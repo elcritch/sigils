@@ -167,6 +167,7 @@ type
 
   CachedProtocol = object
     state: Atomic[ProtocolCacheState]
+    coversRequirements: bool
     implementation: ProtocolImplementation
     methods: ProtocolMethodMap
     composition: Atom[ProtocolComposition]
@@ -185,6 +186,13 @@ proc cacheProtocol(
   var expected = ProtocolCacheState.Empty
   if cache.state.compareExchange(expected, ProtocolCacheState.Publishing,
       moAcquireRelease, moAcquire):
+    # A partial implementation still needs to check each receiver for the
+    # remaining required methods, including those supplied by responders.
+    cache.coversRequirements = true
+    for req in implementation.protocol.requirements:
+      if req.required and not methods.hasKey(req.selector):
+        cache.coversRequirements = false
+        break
     cache.implementation = move(implementation)
     cache.methods = move(methods)
     # Readers can borrow the immutable implementation after the release store.
@@ -2838,14 +2846,17 @@ proc resultAs*[R](invocation: Invocation, _: typedesc[R]): R =
   else:
     rpcUnpack(result, invocation.result)
 
+proc generatedMethod(obj: DynamicAgent, selector: SigilName): ProtocolMethod {.inline.} =
+  if obj.protocolMethods.len != 0:
+    result = obj.protocolMethods.getOrDefault(selector)
+
 proc localMethod*(obj: DynamicAgent, selector: SigilName): DynamicMethod =
   ## Return the top local method for a selector, if one is installed.
   if obj.isNil:
     return nil
-  if obj.protocolMethods.len != 0:
-    let fn = obj.protocolMethods.getOrDefault(selector)
-    if not fn.isNil:
-      return fn
+  let fn = obj.generatedMethod(selector)
+  if not fn.isNil:
+    return fn
   obj.methods.methodTop(selector)
 
 proc localMethod*[A, R](
@@ -2868,7 +2879,7 @@ proc methodStack*(obj: DynamicAgent, selector: SigilName): seq[DynamicMethod] =
   ## Return the local method stack for a selector.
   if obj.isNil:
     return @[]
-  let fn = obj.protocolMethods.getOrDefault(selector)
+  let fn = obj.generatedMethod(selector)
   if not fn.isNil:
     return @[DynamicMethod(fn)]
   obj.methods.methodStackCopy(selector)
@@ -3135,14 +3146,17 @@ proc raiseProtocolConformanceError(
 proc raiseProtocolConformanceError(obj: DynamicAgent, protocol: SigilProtocol) =
   raiseProtocolConformanceError(protocol, obj.missingRequirements(protocol))
 
+proc recordAdoption(obj: DynamicAgent, protocol: SigilProtocol) =
+  if protocol.name notin obj.adoptedProtocols:
+    obj.adoptedProtocols.add protocol.name
+
 proc adopt*(obj: DynamicAgent, protocol: SigilProtocol): bool {.discardable.} =
   ## Explicitly record protocol conformance after checking required selectors.
   if obj.isNil:
     raiseProtocolConformanceError(obj, protocol)
   if not obj.canConformTo(protocol):
     raiseProtocolConformanceError(obj, protocol)
-  if protocol.name notin obj.adoptedProtocols:
-    obj.adoptedProtocols.add protocol.name
+  obj.recordAdoption(protocol)
   result = true
 
 proc unadopt*(obj: DynamicAgent, protocol: SigilProtocol): bool {.discardable.} =
@@ -3197,10 +3211,15 @@ proc invokeLocalMethodAt(
     index: int,
     fn: DynamicMethod,
     invocation: var Invocation,
-): bool =
+): bool {.inline.} =
   if fn.isNil:
     return false
   let frameLen = obj.dispatchFrames.len
+  # performNext treats index zero like no active call. Keep a frame when
+  # nested so it can mask an outer invocation of the same selector.
+  if index == 0 and frameLen == 0:
+    fn(obj, invocation)
+    return invocation.handled
   obj.dispatchFrames.add DispatchFrame(selector: selector, index: index)
   try:
     fn(obj, invocation)
@@ -3208,24 +3227,31 @@ proc invokeLocalMethodAt(
   finally:
     obj.dispatchFrames.setLen(frameLen)
 
+proc invokeLocalMethod(obj: DynamicAgent, invocation: var Invocation): bool =
+  var resolved = false
+  while true:
+    let generated = obj.generatedMethod(invocation.selector)
+    if not generated.isNil:
+      return obj.invokeLocalMethodAt(invocation.selector, 0, generated, invocation)
+
+    if obj.methods.hasMethodStacks:
+      # Keep the selected closure alive even if it replaces itself.
+      var index: int
+      let fn = obj.methods.methodTop(invocation.selector, index)
+      if index >= 0:
+        return obj.invokeLocalMethodAt(invocation.selector, index, fn, invocation)
+
+    if resolved or obj.resolveMethodHandler.isNil or
+        not obj.resolveMethodHandler(obj, invocation.selector):
+      return false
+    resolved = true
+
 proc dispatch*(obj: DynamicAgent, invocation: var Invocation): bool =
   ## Try to handle an invocation locally, then through the responder chain.
   if obj.isNil:
     return false
-
-  var stack = obj.methodStack(invocation.selector)
-  if stack.len == 0 and not obj.resolveMethodHandler.isNil and
-      obj.resolveMethodHandler(obj, invocation.selector):
-    stack = obj.methodStack(invocation.selector)
-
-  if stack.len > 0:
-    if obj.invokeLocalMethodAt(
-      invocation.selector,
-      stack.len - 1,
-      stack[^1],
-      invocation,
-    ):
-      return true
+  if obj.invokeLocalMethod(invocation):
+    return true
 
   if not obj.forwardingTargetHandler.isNil:
     let target = obj.forwardingTargetHandler(obj, invocation.selector)
@@ -3243,20 +3269,8 @@ proc dispatchLocal*(obj: DynamicAgent, invocation: var Invocation): bool =
   ## Try to handle an invocation without walking the responder chain.
   if obj.isNil:
     return false
-
-  var stack = obj.methodStack(invocation.selector)
-  if stack.len == 0 and not obj.resolveMethodHandler.isNil and
-      obj.resolveMethodHandler(obj, invocation.selector):
-    stack = obj.methodStack(invocation.selector)
-
-  if stack.len > 0:
-    if obj.invokeLocalMethodAt(
-      invocation.selector,
-      stack.len - 1,
-      stack[^1],
-      invocation,
-    ):
-      return true
+  if obj.invokeLocalMethod(invocation):
+    return true
 
   if not obj.forwardingTargetHandler.isNil:
     let target = obj.forwardingTargetHandler(obj, invocation.selector)
@@ -3630,7 +3644,8 @@ proc installCachedProtocol(obj: DynamicAgent, cache: var CachedProtocol) =
   if obj.isNil:
     discard obj.replaceMethods(implementation)
     return
-  if not obj.canConformTo(implementation.protocol, implementation.methods):
+  if not cache.coversRequirements and
+      not obj.canConformTo(implementation.protocol, implementation.methods):
     raiseProtocolConformanceError(implementation.protocol,
       obj.missingRequirements(implementation.protocol,
           implementation.methods))
@@ -3653,7 +3668,10 @@ proc installCachedProtocol(obj: DynamicAgent, cache: var CachedProtocol) =
         cache.composition.store(ProtocolComposition(
           previousMethods: previous, mergedMethods: obj.protocolMethods))
 
-  discard obj.adopt(implementation.protocol)
+  if cache.coversRequirements:
+    obj.recordAdoption(implementation.protocol)
+  else:
+    discard obj.adopt(implementation.protocol)
   obj.installProtocolObservers(implementation.observers)
 
 proc removeMethods*(

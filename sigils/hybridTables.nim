@@ -155,17 +155,27 @@ proc valuesCopy*[Value](
     result = table.large.getOrDefault(key)
 
 proc topValue*[Value](
-    table: HybridSigilTable[Value], key: SigilName
+    table: HybridSigilTable[Value], key: SigilName, index: var int
 ): Value {.inline, gcsafe, raises: [].} =
+  ## Return the last value and its index. A missing key has index -1.
+  index = -1
   case table.kind
   of hstSmall:
     let idx = entryIndex(table.small, key)
     if idx >= 0 and table.small[idx].values.len > 0:
-      result = table.small[idx].values[^1]
+      index = table.small[idx].values.high
+      result = table.small[idx].values[index]
   of hstLarge:
-    let bucket = table.large.getOrDefault(key)
-    if bucket.len > 0:
-      result = bucket[^1]
+    table.large.withValue(key, bucket):
+      index = bucket.high
+      if index >= 0:
+        result = bucket[index]
+
+proc topValue*[Value](
+    table: HybridSigilTable[Value], key: SigilName
+): Value {.inline, gcsafe, raises: [].} =
+  var index: int
+  table.topValue(key, index)
 
 iterator valuesForKey*[Value](
     table: var HybridSigilTable[Value], key: SigilName
