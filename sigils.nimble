@@ -6,10 +6,13 @@ srcDir = "."
 
 requires "nim >= 2.2.12"
 requires "threading >= 0.2.1"
-requires "stack_strings"
 requires "results >= 0.5.1"
 requires "gh:elcritch/thetos >= 0.10.1"
 
+feature "sigNameAsStackString":
+  requires "stack_strings"
+
+# Keep existing dependent manifests working with the new default.
 feature "sigNameAsString":
   discard
 

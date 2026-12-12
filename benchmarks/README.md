@@ -45,6 +45,57 @@ Per-agent method stacks handle swizzling and stateful methods.
 The historical five-trial Merenda comparisons used the opt-in Thetos branch.
 `git show 9cfc0c6:benchmarks/README.md` gives the commands for that revision.
 
+### Nim strings and stack strings
+
+These measurements use the same benchmark sources on an Apple M3 Pro
+with Nim 2.4.3, ARC, threads on, Thetos 0.17.1, Chronos and IPC. The
+baseline is `main` at `0d070a5` with `-d:sigilsSigilNameString`. The two
+optimized builds use the new default and the `sigNameAsStackString` feature,
+respectively. Each number is the median of 20 runs. Hyperfine ran each
+binary ten times after three warmups, then repeated the comparison in
+reverse order. All builds used `-d:release --debuginfo:on --linedir:on`.
+
+#### Local integer slots
+
+`seqSlots.nim` measures one emission to all receivers of the selected
+signal. Heap figures include connections, listener sets and endpoints.
+
+| Signals | Receivers per signal | Main, string (ns/emit) | Default string (ns/emit) | Stack (ns/emit) | Default bytes/source | Stack bytes/source |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 17.2 | 17.0 | 17.6 | 113 | 161 |
+| 1 | 2 | 73.0 | 58.6 | 55.6 | 210 | 306 |
+| 1 | 3 | 105.0 | 76.3 | 72.9 | 371 | 563 |
+| 16 | 3 | 238.6 | 163.2 | 114.2 | 9,493 | 9,493 |
+| 64 | 4 | 392.2 | 243.8 | 168.2 | 32,912 | 45,200 |
+| 16 | 64 | 2,360.5 | 1,389.4 | 1,256.9 | 104,960 | 154,112 |
+
+Across all six cases, the full connect, emit and disconnect benchmark took
+652 ms on `main` with strings, 344 ms with the new default and 327 ms with
+stack names. With 64 signals and four receivers per signal, the default
+used 27% less heap per source than stack names. Emitting took 244 ns
+versus 168 ns, while disconnecting in registration order took 269 ns
+versus 327 ns per connection.
+
+#### Protocol installation and dispatch
+
+`protocolCacheScaling.nim` with `-d:protocolSerial` measures installation
+and dispatch separately. The worker runs include installation and two
+calls per agent.
+
+| Operation | Main, string (ns) | Default string (ns) | Stack (ns) |
+| --- | ---: | ---: | ---: |
+| Install two protocols per agent | 321.7 | 139.8 | 132.6 |
+| Generated selector call | 46.7 | 41.7 | 40.3 |
+| Explicit implementation call | 52.6 | 33.1 | 29.7 |
+| Per agent with 1 worker | 422.2 | 204.9 | 213.6 |
+| Per agent with 2 workers | 262.3 | 204.7 | 199.2 |
+| Per agent with 4 workers | 173.3 | 137.2 | 135.7 |
+| Per agent with 8 workers | 274.3 | 247.6 | 249.2 |
+
+In a separate `-d:nimAllocStats` build, the default made zero allocations
+during the integer emission loops and both four-million-call dispatch loops.
+The baseline with string names allocated once per selector call.
+
 ### Merenda views
 
 Run from an Atlas-configured Merenda checkout with this branch at `../sigils`.
@@ -101,7 +152,8 @@ nim c -r -d:release --mm:arc --threads:on --path:. -d:protocolSerial \
 
 Add `-d:nimAllocStats` in a separate build to count allocations during
 each dispatch loop. The counters add overhead, so use the first build for
-timings. Use `-d:sigilsSigilNameString` to repeat with string selector names.
+timings. Nim strings are the default. To repeat with stack names, enable
+`sigNameAsStackString` in Atlas and rebuild.
 
 On an Apple M3 Pro, the same serial benchmark ran against `0d070a5` and
 the optimized implementation with Nim 2.4.3, Thetos 0.17.1, and stack names.
@@ -224,12 +276,15 @@ the matched buckets and calling a minimal slot. One quarter of lookups miss.
 The benchmark uses prepared subscriptions and measures registration and lookup primitives.
 The full connect and emit paths also do listener bookkeeping and payload handling.
 
-Run from the Atlas-configured Sigils checkout with Thetos in `deps/thetos`.
+For both sets of slot benchmarks, run `atlas --keepFeatures --feature=sigNameAsStackString install`
+in the Sigils checkout to make both representations available. The commands
+below clear the two Atlas defines for the builds that use Nim strings.
 
 ```sh
 nim c -d:release --mm:arc --threads:on --path:. \
   --out:/tmp/sigils-slots-stack-names benchmarks/thetosSlots.nim
-nim c -d:release --mm:arc --threads:on --path:. -d:features.sigils.sigNameAsString \
+nim c -d:release --mm:arc --threads:on --path:. \
+  -u:features.sigils.sigNameAsStackString -u:feature.sigils.sigNameAsStackString \
   --out:/tmp/sigils-slots-string-names benchmarks/thetosSlots.nim
 for sample in 1 2 3 4 5; do
   /tmp/sigils-slots-stack-names
@@ -262,9 +317,9 @@ sorted sequence followed by the boxed trie.
 With string names, setup went from 42 to 87 ns/connection for one signal
 and one receiver, and from 198 to 127 ns/connection for 64 signals and four
 receivers. The small cases favor the sorted sequence. Large groups benefit
-from storing the signal name once per bucket. The sorted sequence's binary
-search also converts stack names to strings, which helps explain the larger
-lookup gaps with stack names. The boxed trie lives in this benchmark.
+from storing the signal name once per bucket. At the time of this comparison,
+binary search converted stack names to strings. It now compares the bytes
+directly. The boxed trie lives in this benchmark.
 
 #### TrieVec buckets
 
@@ -323,7 +378,8 @@ the same receiver before dropping its link back to the source.
 ```sh
 nim c -d:release --mm:arc --threads:on --path:. \
   --out:/tmp/sigils-seq-slots-stack benchmarks/seqSlots.nim
-nim c -d:release --mm:arc --threads:on --path:. -d:features.sigils.sigNameAsString \
+nim c -d:release --mm:arc --threads:on --path:. \
+  -u:features.sigils.sigNameAsStackString -u:feature.sigils.sigNameAsStackString \
   --out:/tmp/sigils-seq-slots-string benchmarks/seqSlots.nim
 for sample in 1 2 3 4 5; do
   if [ "$((sample % 2))" -eq 1 ]; then

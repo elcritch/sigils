@@ -58,23 +58,26 @@ suite "scoped protocol selectors":
     check dataSource.hasAdopted(ScopedDefaultDataSource)
     check dataSource.defaultNumberOfRows(listView) == 3
 
-  test "scoped selector names are checked against SigilName capacity at compile time":
+  test "only stack names limit the length of scoped selectors":
     let
       repoRoot = parentDir(parentDir(currentSourcePath()))
       sourcePath = repoRoot / "tests" / "examples" / "tooLongScopedSelectorSource.nim"
+      nameFlag = when sigilsSigilNameStackEnabled: " -d:sigilsSigilNameStack" else: ""
 
     let (output, exitCode) = execCmdEx(
-      "nim check --hints:off --warnings:off" &
-        " -u:sigilsSigilNameString -u:sigils.sigNameAsString" &
-        " -u:features.sigils.sigNameAsString" &
+      "nim check --hints:off --warnings:off" & nameFlag &
         " --path:" & quoteShell(repoRoot) & " " &
         quoteShell(sourcePath),
       options = {poStdErrToStdOut, poUsePath},
       workingDir = repoRoot,
     )
 
-    check exitCode != 0
-    check output.contains(
-      "selector name `ExtremelyLongListViewDataSourceProtocolName.objectValueForVeryLongRowName` is 73 bytes"
-    )
-    check output.contains("SigilName capacity is 48")
+    when sigilsSigilNameStackEnabled:
+      check exitCode != 0
+      check output.contains(
+        "selector name `ExtremelyLongListViewDataSourceProtocolName.objectValueForVeryLongRowName` is 73 bytes"
+      )
+      check output.contains("SigilName capacity is 48")
+    else:
+      checkpoint output
+      check exitCode == 0

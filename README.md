@@ -31,11 +31,11 @@ requires Nim 2.2.12 or later. See the [Merenda protocol benchmarks](benchmarks/R
 ## Compile-time Options
 
 - Closure slots: enable `-d:sigilsClosures`, `-d:sigils.closures`, or the `closures` package feature, then import `sigils/closures` to use `connectTo(...) do:`.
-- String sigil names: enable `-d:sigilsSigilNameString`, `-d:sigils.sigNameAsString`, or the `sigNameAsString` package feature to use plain `string` for `SigilName` instead of the default fixed-size `StackString[48]`. The performance profile differs.
+- `SigilName` uses Nim's `string` by default. Enable the `sigNameAsStackString` package feature to restore `StackString[48]` and its 48-byte limit.
 - Chronos threads: enable the `chronos` package feature to make `SigilChronosThread` available through `sigils/threads`.
 - CBOR-RPC: enable the `cbor` or `ipc` package feature, import `sigils/rpcs/cborRpc`, and choose a selector or Chronos transport. The Chronos transport also requires the `chronos` feature.
 - JSON-RPC: import `sigils/rpcs/jsonrpc` and a desired `sigils/rpcs/json/jr*` transport module directly; `jrStdio` and `jrFraming` provide LSP-compatible stdin/stdout framing; no package feature or compile-time define is required.
-- Package features can be requested by dependents with `requires "sigils[sigNameAsString, closures, chronos, ipc]"`.
+- Package features can be requested by dependents with `requires "sigils[sigNameAsStackString, closures, chronos, ipc]"`.
 
 ## Examples
 
@@ -334,7 +334,21 @@ test "callback creation":
 
 ## Advanced
 
-Signal names aren't `string` types for performance considerations. Instead they're arrays with a maximum name size of 48 bytes currently. This can be changed if needed.
+### Signal and selector names
+
+The default `string` representation supports names longer than 48 bytes.
+To use the previous representation, request `requires "sigils[sigNameAsStackString]"`
+in a dependent project or run `atlas --feature=sigNameAsStackString install` in
+the Sigils checkout. Atlas installs `stack_strings` only for this feature.
+If that dependency is already on the compiler path, `-d:sigilsSigilNameStack`
+or `-d:sigils.sigNameAsStackString` also selects stack names.
+
+The old `sigNameAsString` feature and string defines are still accepted.
+An explicit request for stack names takes precedence.
+
+Generated selectors are constants. If a `gcsafe` procedure uses a manually
+declared module-level selector with a fixed name, declare it as a `const`
+too. For example, use `const count = selector[tuple[], int]("count")`.
 
 ### Overriding Destructors
 

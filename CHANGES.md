@@ -1,5 +1,8 @@
 ## Unreleased
 
+- `SigilName` now defaults to Nim's `string`. Enable `sigNameAsStackString`
+  to restore `StackString[48]`. Only that feature requires `stack_strings`.
+  Existing `sigNameAsString` requests remain valid.
 - Generated protocols that supply every required selector now check conformance
   once per factory. Partial implementations still check each receiver.
 - Selector sends retain only the active method and skip dispatch frames for

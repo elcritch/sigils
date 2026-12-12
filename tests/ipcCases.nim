@@ -24,7 +24,7 @@ proc setValue(self: Counter, value: int) {.slot.} =
 
 proc valueChanged(self: CounterSource, value: int) {.signal.}
 
-let addNumbers = selector[AddArgs, int]("addNumbers")
+const addNumbers = selector[AddArgs, int]("addNumbers")
 
 proc addImpl(self: DynamicAgent, args: AddArgs): int =
   args.left + args.right

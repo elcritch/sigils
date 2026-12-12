@@ -1345,7 +1345,7 @@ proc selectorImplNode(p: NimNode, runtimeSelectorName = ""): NimNode =
     let
       selectorProc = p[0].copyNimTree()
       selectorValueProc = genSym(nskTemplate, selectorSymbolName & "Selector")
-      selectorValueCache = genSym(nskLet,
+      selectorValueCache = genSym(nskConst,
           selectorSymbolName & "SelectorValue")
       directProc = genSym(nskProc, selectorSymbolName & "Send")
       captureProc = genSym(nskProc, selectorSymbolName & "Capture")
@@ -1377,8 +1377,9 @@ proc selectorImplNode(p: NimNode, runtimeSelectorName = ""): NimNode =
         quote do:
           result = `directSelf`.send(`selectorValue`, `directArgs`)
 
+    # A string-backed selector must be usable from gcsafe sends and captures.
     let selectorValueDef = quote do:
-      let `selectorValueCache` =
+      const `selectorValueCache` =
         Selector[`argsType`, `retType`](name: toSigilName(`selectorName`))
 
       template `selectorValueProc`(): untyped =

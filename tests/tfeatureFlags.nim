@@ -3,20 +3,21 @@ import std/[strutils, unittest]
 import sigils/agents
 
 suite "compile feature flags":
-  test "sigil name string aliases":
-    when defined(sigilsSigilNameString) or defined(sigils.sigNameAsString) or
-        defined(features.sigils.sigNameAsString):
-      check sigilsSigilNameStringEnabled
-    else:
-      check not sigilsSigilNameStringEnabled
-    const name = sig"featureName"
-    when sigilsSigilNameStringEnabled:
-      check SigilName is string
-      check not sigilsSigilNameStackEnabled
-    else:
+  test "sigil names use Nim strings unless stack strings are requested":
+    when defined(sigilsSigilNameStack) or
+        defined(sigils.sigNameAsStackString) or
+        defined(feature.sigils.sigNameAsStackString) or
+        defined(features.sigils.sigNameAsStackString):
       check sigilsSigilNameStackEnabled
-      check not (SigilName is string)
-    check $name == "featureName"
+      check not sigilsSigilNameStringEnabled
+      check SigilName is StackString[48]
+    else:
+      check sigilsSigilNameStringEnabled
+      check not sigilsSigilNameStackEnabled
+      check SigilName is string
+      let longName = repeat('x', sigilsMaxSignalLength + 1)
+      check toSigilName(longName) == longName
+    check $sig"featureName" == "featureName"
 
   test "signal names compare only their active bytes in string order":
     static:

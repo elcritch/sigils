@@ -1,9 +1,10 @@
 const
-  sigilsSigilNameStringEnabled* =
-    defined(sigilsSigilNameString) or
-    defined(sigils.sigNameAsString) or
-    defined(features.sigils.sigNameAsString)
-  sigilsSigilNameStackEnabled* = not sigilsSigilNameStringEnabled
+  sigilsSigilNameStackEnabled* =
+    defined(sigilsSigilNameStack) or
+    defined(sigils.sigNameAsStackString) or
+    defined(feature.sigils.sigNameAsStackString) or
+    defined(features.sigils.sigNameAsStackString)
+  sigilsSigilNameStringEnabled* = not sigilsSigilNameStackEnabled
   sigilsClosuresEnabled* =
     defined(sigilsClosures) or
     defined(sigils.closures) or
