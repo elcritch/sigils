@@ -4,6 +4,11 @@
   once per factory. Partial implementations still check each receiver.
 - Selector sends retain only the active method and skip dispatch frames for
   single methods when no override is active.
+- Ordinary signals compare stack names without allocating strings, skip
+  unnecessary wildcard searches and move fewer subscriptions during delivery.
+- Disconnecting a slot shifts the remaining entries in one pass. A receiver
+  stays linked to the source until its last subscription is removed, even
+  when it listens to several signals.
 
 ## 0.41.2
 

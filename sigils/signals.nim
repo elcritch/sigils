@@ -18,7 +18,7 @@ proc getSignalName*(signal: NimNode): NimNode =
 
 macro signalName*(signal: untyped): SigilName =
   let sig = getSignalName(`signal`)
-  result = quote do: toSigilName(`sig`)
+  result = quote do: static(toSigilName(`sig`))
 
 proc splitNamesImpl(slot: NimNode): Option[(NimNode, NimNode)] =
   # echo "splitNamesImpl: ", slot.treeRepr

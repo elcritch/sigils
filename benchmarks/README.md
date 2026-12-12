@@ -303,6 +303,23 @@ values and checks that all listener links are removed. The heap delta
 starts after allocating the agents and includes subscription entries,
 listener sets, and endpoints created during connection.
 
+Use a separate build with `-d:nimAllocStats` to print allocation and
+deallocation totals for each phase. The table sums allocations across all
+six cases with stack names on an Apple M3 Pro, Nim 2.4.3, ARC, threads on
+and `-d:release`. Both versions used the same instrumented benchmark.
+Retained heap per source stayed the same in every case.
+
+| Phase | Before (`093a5ef`) | With direct name comparisons |
+| --- | ---: | ---: |
+| Connect | 2,594,751 | 29,675 |
+| Emit | 17,779,496 | 0 |
+| Disconnect | 5,020,950 | 0 |
+
+This benchmark disconnects in registration order. That shifts the rest of
+the sorted sequence on each removal. Removing the last entry avoids the
+shift, but a successful disconnect still checks for other subscriptions to
+the same receiver before dropping its link back to the source.
+
 ```sh
 nim c -d:release --mm:arc --threads:on --path:. \
   --out:/tmp/sigils-seq-slots-stack benchmarks/seqSlots.nim
@@ -319,8 +336,8 @@ for sample in 1 2 3 4 5; do
 done
 ```
 
-Five-trial medians on the same machine. Each cell lists StackString followed
-by plain string.
+Historical five-trial medians before the signal lookup and delivery changes.
+Each cell lists StackString followed by plain string.
 
 | Signals per source | Receivers per signal | Connect (ns/connection) | Emit (ns/emission) | Disconnect (ns/connection) | Retained heap (bytes/source) |
 | ---: | ---: | ---: | ---: | ---: | ---: |

@@ -130,6 +130,9 @@ suite "agent closure slots (-d:sigilsClosures)":
     check b.avg == 12
 
     check conn1.disconnect()
+    emit a.valueChanged(5)
+    check b.value == 8
+    check b.avg == 27
     check conn2.disconnect()
 
   test "disconnect after source destruction does not dereference weak source":

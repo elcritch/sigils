@@ -16,7 +16,7 @@ proc `=destroy`*[T](obj: WeakRef[T]) =
 proc `=copy`*[T](dst: var WeakRef[T], src: WeakRef[T]) =
   dst.pt = src.pt
 
-proc `==`*[T](x, y: WeakRef[T]): bool =
+proc `==`*[T](x, y: WeakRef[T]): bool {.inline.} =
   x.pt == y.pt
 
 proc `[]`*[T](r: WeakRef[T]): lent T {.inline.} =

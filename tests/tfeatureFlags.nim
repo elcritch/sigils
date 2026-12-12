@@ -1,4 +1,4 @@
-import std/unittest
+import std/[strutils, unittest]
 
 import sigils/agents
 
@@ -17,6 +17,26 @@ suite "compile feature flags":
       check sigilsSigilNameStackEnabled
       check not (SigilName is string)
     check $name == "featureName"
+
+  test "signal names compare only their active bytes in string order":
+    static:
+      doAssert sig"changed" == sig"changed"
+      doAssert compareSigilName(sig"change", sig"changed") < 0
+    let names = ["", "a", "a\0", "a\0b", "a\0c", "aa", "z", "é",
+        repeat('x', 47) & "a", repeat('x', 48)]
+    for left in names:
+      for right in names:
+        let
+          a = toSigilName(left)
+          b = toSigilName(right)
+        check (a == b) == (left == right)
+        check (compareSigilName(a, b) < 0) == (left < right)
+        check (compareSigilName(a, b) == 0) == (left == right)
+    when sigilsSigilNameStackEnabled:
+      var shortened = toSigilName("changed")
+      shortened.setLen(6, writeZerosOnTruncate = false)
+      check shortened == sig"change"
+      check compareSigilName(shortened, sig"change") == 0
 
   test "closure aliases":
     when defined(sigilsClosures) or defined(sigils.closures) or
