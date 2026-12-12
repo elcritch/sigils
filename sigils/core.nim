@@ -115,10 +115,11 @@ proc forEachSubscription(
     hasPendingSubscription = false
   for subscription in obj.getSubscriptions(sig):
     # Snapshot the lookahead before the pending slot can mutate the source sequence.
-    let nextSubscription = subscription
+    var nextSubscription = subscription
     if hasPendingSubscription:
       visit(pendingSubscription, false, context)
-    pendingSubscription = nextSubscription
+    # Release the previous snapshot when nextSubscription goes out of scope.
+    swap(pendingSubscription, nextSubscription)
     hasPendingSubscription = true
   if hasPendingSubscription:
     visit(pendingSubscription, true, context)

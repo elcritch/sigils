@@ -29,6 +29,12 @@ else:
     ## Match StackString equality even when bytes after the end differ.
     hash(name.toOpenArray())
 
+  func `==`*(a, b: SigilName): bool {.inline.} =
+    when nimvm:
+      a.toOpenArray() == b.toOpenArray()
+    else:
+      a.len == b.len and equalMem(addr a.data[0], addr b.data[0], a.len)
+
 type
   SigilRpcEncodeError* = object of CatchableError ## Remote RPC encode failure.
   SigilRpcDecodeError* = object of CatchableError ## Remote RPC decode failure.
@@ -113,7 +119,13 @@ proc markConsumedDelivery*(params: var SigilParams) {.inline.} =
 
 func compareSigilName*(a, b: SigilName): int {.inline.} =
   when sigilsSigilNameStackEnabled:
-    cmp($a, $b)
+    when nimvm:
+      result = cmp($a, $b)
+    else:
+      # Match string ordering, including embedded NULs, ignoring unused capacity.
+      result = cmpMem(addr a.data[0], addr b.data[0], min(a.len, b.len))
+      if result == 0:
+        result = a.len - b.len
   else:
     cmp(a, b)
 

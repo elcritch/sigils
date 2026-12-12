@@ -235,7 +235,9 @@ doAssert selectorName(numberOfRows) ==
   sig"ListViewDataSource.numberOfRows"
 ```
 
-This is runtime selector scoping, not a generated Nim namespace; `ListViewDataSource.numberOfRows` is not created. If two imported modules export the same short selector helper, use normal Nim module qualification to choose between them. `SigilName` is a `StackString[48]` by default; you can switch to regular strings with `-d:sigilsSigilNameString`.
+Selector scope affects the runtime name. The Nim helper is still `numberOfRows`, and `ListViewDataSource.numberOfRows` is the runtime key. If two imported modules export the same short selector helper, use normal Nim module qualification to choose between them.
+
+`SigilName` uses Nim's `string` by default. With the `sigNameAsStackString` feature, the entire scoped name must fit in 48 bytes, including the protocol name and the separating dot.
 
 Protocols may also list signals and slots that belong to the same conceptual surface. Protocol signals are generated as normal Sigils signals and recorded in `protocol.signals`. Explicit protocol slots are recorded in `protocol.slots` and can be checked with `checkProtocolSlots(Receiver, Protocol)` or `requireProtocolSlots(Receiver, Protocol)`. Neither signals nor slots affect `canConformTo` or `adopt`.
 

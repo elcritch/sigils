@@ -124,9 +124,11 @@ jobs:
             isolateutils.nim selectorProtocolCacheThreads.nim \
             -- --mm:orc --cc:${{ matrix.cc }}
 
-      - name: Check protocols with string sigil names
+      - name: Check signals and protocols with stack sigil names
         run: |
+          atlas --feature=chronos --feature=ipc --feature=sigNameAsStackString install
           atlas-run tests ${{ matrix.testBackend && format('--backend:{0}', matrix.testBackend) || '--jobs:2' }} \
-            --only-errors featureFlags.nim selectors.nim \
+            --only-errors featureFlags.nim slots.nim subscriptionIteration.nim selectors.nim \
+            benchmarksSigilName.nim selectorProtocolConnect.nim ipc.nim \
             selectorProtocolSignals.nim selectorScopedProtocols.nim selectorProtocolCacheThreads.nim \
-            -- -d:features.sigils.sigNameAsString --cc:${{ matrix.cc }}
+            -- --cc:${{ matrix.cc }}

@@ -198,6 +198,10 @@ protocol DefaultTextField of TextFieldDelegate:
   method textDidCommit(self: TextController, text: string) =
     self.lastCommand = text
 
+protocol SelectionOnly of StrictTextFieldDelegate:
+  method selectionRange(self: TextController): string =
+    $self.parsed
+
 macro documentedEmptyProtocols(): untyped =
   result = parseStmt(
     """
@@ -341,6 +345,25 @@ suite "dynamic selectors":
     check field.methodStack(parseInteger).len == 0
     check field.parseInteger(field.text) == 19
     check field.methodStack(parseInteger).len == 1
+
+  test "local and normal sends retry a lazily installed protocol once":
+    let view = View(name: "resolved")
+    var attempts = 0
+    view.setResolveMethod(
+      proc(self: DynamicAgent, selector: SigilName): bool =
+      inc attempts
+      if selector == selectorName(caption):
+        discard View(self).withProto()
+      result = true
+    )
+
+    check view.trySendLocal(caption) == some("resolved")
+    check view.methodStack(caption).len == 1
+    discard view.removeMethod(caption)
+    check view.caption == "resolved"
+    check view.trySend(title).isNone
+    check attempts == 3
+    check view.adoptedProtocols == @[CaptionedViewProtocol.name]
 
   test "forward invocation can handle a selector directly":
     let
@@ -667,6 +690,27 @@ suite "dynamic selectors":
     check controller.adopt(StrictTextFieldDelegate)
     check StrictTextFieldDelegate.name in controller.adoptedProtocols
 
+  test "a cached partial implementation checks each receiver before installation":
+    let
+      validator = TextController().withProtocol(DefaultTextField)
+      first = TextController(parsed: 7)
+      second = TextController(parsed: 9)
+    first.setNextResponder(validator)
+    first.withProtocol(SelectionOnly)
+    check first.selectionRange == "7"
+    check first.validateText("ok")
+    check first.hasAdopted(StrictTextFieldDelegate)
+
+    expect ProtocolConformanceError:
+      second.withProtocol(SelectionOnly)
+    check not second.hasAdopted(StrictTextFieldDelegate)
+    check not second.respondsTo(selectionRange)
+
+    check second.addMethod(validateText, validateRequired)
+    second.withProtocol(SelectionOnly)
+    check second.selectionRange == "9"
+    check second.hasAdopted(StrictTextFieldDelegate)
+
   test "protocol methods support setter names":
     let window = Window().withProto
 
@@ -922,6 +966,17 @@ suite "dynamic selectors":
       var shortened = toSigilName("captionExtra")
       shortened.setLen("caption".len, writeZerosOnTruncate = false)
       check not second.localMethod(shortened).isNil
+
+  test "an override can remove its own stack and still use its capture":
+    proc removeAndReturn(value: string): DynamicMethod =
+      result = proc(self: DynamicAgent, invocation: var Invocation) =
+        discard self.removeMethod(caption)
+        invocation.setResult(value)
+
+    let view = View(name: "initial").withProto()
+    discard view.pushMethod(caption, removeAndReturn(view.name & " override"))
+    check view.caption == "initial override"
+    check not view.respondsTo(caption)
 
   test "withProto installs a generated default protocol":
     let thing = ExportedThing(value: 42).withProto

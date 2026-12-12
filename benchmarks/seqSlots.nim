@@ -59,6 +59,8 @@ proc run(signals, fanout: int) =
     receiver = Receiver()
 
   let before = getOccupiedMem()
+  when defined(nimAllocStats):
+    let beforeConnect = getAllocStats()
   let connectStart = getMonoTime()
   for source in sources:
     for index in 0..<signals:
@@ -69,6 +71,8 @@ proc run(signals, fanout: int) =
   doAssert retainedBytes > 0, "compile with Nim's allocator"
 
   var sourceIndex = 0
+  when defined(nimAllocStats):
+    let beforeEmit = getAllocStats()
   let emitStart = getMonoTime()
   for _ in 0..<emissionsPerSignal:
     for index in 0..<signals:
@@ -80,12 +84,16 @@ proc run(signals, fanout: int) =
   for receiver in receivers:
     doAssert receiver.total == emissionsPerSignal
 
+  when defined(nimAllocStats):
+    let beforeDisconnect = getAllocStats()
   let disconnectStart = getMonoTime()
   for source in sources:
     for index in 0..<signals:
       for offset in 0..<fanout:
         operations[index].disconnect(source, receivers[index * fanout + offset])
   let disconnectNs = (getMonoTime() - disconnectStart).inNanoseconds
+  when defined(nimAllocStats):
+    let afterDisconnect = getAllocStats()
   for source in sources:
     doAssert not source.hasConnections()
   for receiver in receivers:
@@ -97,6 +105,10 @@ proc run(signals, fanout: int) =
     " emit_ns=", emitNs.float / (emissionsPerSignal * signals).float,
     " disconnect_ns=", disconnectNs.float / connections,
     " retained_bytes_per_source=", retainedBytes.float / sourceCount.float
+  when defined(nimAllocStats):
+    echo "  allocations connect=", beforeEmit - beforeConnect,
+      " emit=", beforeDisconnect - beforeEmit,
+      " disconnect=", afterDisconnect - beforeDisconnect
 
 echo "names=", (when sigilsSigilNameStringEnabled: "string"
   else: "stack")

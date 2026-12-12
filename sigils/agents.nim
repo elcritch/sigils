@@ -204,6 +204,22 @@ proc `$`*[T: Agent](obj: WeakRef[T]): string =
     result &= obj.toPtr().repr
   result &= ")"
 
+proc removeSubscriptionAt(subs: var seq[SubscriptionEntry], idx: int) =
+  subs[idx].subscription.invalidateConnectionState()
+  when nimvm:
+    subs.delete(idx)
+  else:
+    # Keep the removed entry alive until the sequence is valid again. Relocate
+    # the tail in order, then clear its duplicate last slot without releasing
+    # the endpoint, signal name or closure now owned by the preceding slot.
+    let last = subs.high
+    let removed {.used.} = move(subs[idx])
+    if idx < last:
+      moveMem(addr subs[idx], addr subs[idx + 1],
+          (last - idx) * sizeof(SubscriptionEntry))
+      wasMoved(subs[last])
+    subs.setLen(last)
+
 method removeSubscriptionsFor*(
     self: Agent, subscriber: WeakRef[Agent]
 ) {.base, gcsafe, raises: [].} =
@@ -213,8 +229,7 @@ method removeSubscriptionsFor*(
   for idx in countdown(self.subcriptions.len() - 1, 0):
     debugPrint "   removeSubscriptionsFor subs sig: ", $self.subcriptions[idx].signal
     if self.subcriptions[idx].subscription.tgt == subscriber:
-      self.subcriptions[idx].subscription.invalidateConnectionState()
-      self.subcriptions.delete(idx)
+      self.subcriptions.removeSubscriptionAt(idx)
 
 method unregisterSubscriber*(
     self: Agent, listener: WeakRef[Agent]
@@ -332,7 +347,9 @@ iterator getSubscriptions*(obj: Agent, sig: SigilName): lent Subscription =
   if useLinearSubscriptionScan(obj.subcriptions.len):
     for sub in subscriptionsForSignalLinear(obj.subcriptions, sig):
       yield sub
-  elif sig == AnySigilName:
+  elif sig == AnySigilName or (obj.subcriptions.len > 0 and
+      compareSigilName(obj.subcriptions[0].signal, AnySigilName) > 0):
+    # A sorted sequence starting after the wildcard cannot contain it.
     for sub in subscriptionsForSignal(obj.subcriptions, sig):
       yield sub
   elif compareSigilName(AnySigilName, sig) <= 0:
@@ -585,62 +602,49 @@ when defined(sigilsDebugPrint):
         return subscription.envSlot.repr
     "nil"
 
+iterator subscriptionIndicesReversed(obj: Agent, sig: SigilName): int =
+  # Walk backwards so each match can be removed without shifting later visits.
+  let linear = useLinearSubscriptionScan(obj.subcriptions.len)
+  let past =
+    if linear: obj.subcriptions.len
+    else: upperBoundSubscription(obj.subcriptions, sig)
+  for idx in countdown(past - 1, 0):
+    if obj.subcriptions[idx].signal == sig:
+      yield idx
+    elif not linear:
+      break
+
+proc unlinkIfUnused(source: Agent, target: WeakRef[Agent]) =
+  # The reverse link is shared by all signals from this source.
+  for entry in source.subcriptions:
+    if entry.subscription.tgt == target:
+      return
+  target[].delListener(source.unsafeWeakRef().asAgent())
+
 method delSubscription*(
     self: Agent, sig: SigilName, tgt: WeakRef[Agent], slot: AgentProc
 ) {.base, gcsafe, raises: [].} =
-  var
-    subsFound: int
-    subsDeleted: int
+  var deleted = false
+  for idx in self.subscriptionIndicesReversed(sig):
+    if self.subcriptions[idx].subscription.tgt == tgt and
+        (slot == nil or self.subcriptions[idx].subscription.packedSlot == slot):
+      deleted = true
+      self.subcriptions.removeSubscriptionAt(idx)
 
-  if useLinearSubscriptionScan(self.subcriptions.len):
-    for idx in countdown(self.subcriptions.len() - 1, 0):
-      if self.subcriptions[idx].signal == sig and
-          self.subcriptions[idx].subscription.tgt == tgt:
-        subsFound.inc()
-        if slot == nil or self.subcriptions[idx].subscription.packedSlot == slot:
-          subsDeleted.inc()
-          self.subcriptions[idx].subscription.invalidateConnectionState()
-          self.subcriptions.delete(idx)
-  else:
-    let first = lowerBoundSubscription(self.subcriptions, sig)
-    var idx = upperBoundSubscription(self.subcriptions, sig)
-    while idx > first:
-      idx.dec()
-      if self.subcriptions[idx].signal == sig and
-          self.subcriptions[idx].subscription.tgt == tgt:
-        subsFound.inc()
-        if slot == nil or self.subcriptions[idx].subscription.packedSlot == slot:
-          subsDeleted.inc()
-          self.subcriptions[idx].subscription.invalidateConnectionState()
-          self.subcriptions.delete(idx)
-
-  if subsFound == subsDeleted:
-    tgt[].delListener(self.unsafeWeakRef().asAgent())
+  if deleted:
+    self.unlinkIfUnused(tgt)
 
 method delSubscription*(
     self: Agent, sig: SigilName, subscription: Subscription
 ) {.base, gcsafe, raises: [].} =
   var deleted = false
-  if useLinearSubscriptionScan(self.subcriptions.len):
-    for idx in countdown(self.subcriptions.len() - 1, 0):
-      if self.subcriptions[idx].signal == sig and
-          self.subcriptions[idx].subscription.sameSubscription(subscription):
-        deleted = true
-        self.subcriptions[idx].subscription.invalidateConnectionState()
-        self.subcriptions.delete(idx)
-  else:
-    let first = lowerBoundSubscription(self.subcriptions, sig)
-    var idx = upperBoundSubscription(self.subcriptions, sig)
-    while idx > first:
-      idx.dec()
-      if self.subcriptions[idx].signal == sig and
-          self.subcriptions[idx].subscription.sameSubscription(subscription):
-        deleted = true
-        self.subcriptions[idx].subscription.invalidateConnectionState()
-        self.subcriptions.delete(idx)
+  for idx in self.subscriptionIndicesReversed(sig):
+    if self.subcriptions[idx].subscription.sameSubscription(subscription):
+      deleted = true
+      self.subcriptions.removeSubscriptionAt(idx)
 
-  if deleted and not procCall hasSubscription(self, sig, subscription.tgt):
-    subscription.tgt[].delListener(self.unsafeWeakRef().asAgent())
+  if deleted:
+    self.unlinkIfUnused(subscription.tgt)
 
 template delSubscription*(
     obj: Agent, sig: SigilName, tgt: Agent, slot: AgentProc

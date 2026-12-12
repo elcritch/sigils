@@ -1,3 +1,18 @@
+## 0.42.0
+
+- `SigilName` now defaults to Nim's `string`. Enable `sigNameAsStackString`
+  to restore `StackString[48]`. Only that feature requires `stack_strings`.
+  Existing `sigNameAsString` requests remain valid.
+- Generated protocols that supply every required selector now check conformance
+  once per factory. Partial implementations still check each receiver.
+- Selector sends retain only the active method and skip dispatch frames for
+  single methods when no override is active.
+- Ordinary signals compare stack names without allocating strings, skip
+  unnecessary wildcard searches and move fewer subscriptions during delivery.
+- Disconnecting a slot shifts the remaining entries in one pass. A receiver
+  stays linked to the source until its last subscription is removed, even
+  when it listens to several signals.
+
 ## 0.41.2
 
 - HTTP download queues report the final response URL and allow a per-request Chronos response header limit.
