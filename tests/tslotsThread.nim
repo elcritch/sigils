@@ -165,8 +165,9 @@ suite "threaded agent slots":
     var thread: Thread[WeakRef[SomeAction]]
     createThread(thread, threadTestProc, wa)
     thread.joinThread()
-    let resp = agentResults.recv()
-    # echo "RESP: ", resp
+    # The producer has joined, so the call must already be queued.
+    var resp: ActionCall
+    require agentResults.tryRecv(resp)
     emit resp
 
     check b.value == 1337
