@@ -26,7 +26,8 @@ jobs:
             testBackend: ic
             # This Atlas revision supports selecting `nim ic` in atlas-run.
             atlasRef: 6368429cbaf7145903c722025304f23b9b011f38
-          - {os: macos-latest, cc: clang, nimversion: '2.2.12'}
+          # Use Intel while hosted macOS arm64 jobs fail to acquire a runner.
+          - {os: macos-26-intel, cc: clang, nimversion: '2.2.12'}
           - {os: windows-latest, cc: gcc, nimversion: '2.2.12'}
     steps:
       - uses: actions/checkout@v4
@@ -123,7 +124,8 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             brew list --versions openssl@3 || brew install openssl@3
-            export PATH="$(brew --prefix openssl@3)/bin:$PATH"
+            openssl_prefix="$(brew --prefix openssl@3)"
+            export PATH="$openssl_prefix/bin:$PATH"
           fi
           atlas-run tests --only-errors chronosOpenSsl.nim chronosDownloads.nim \
             -- -d:features.sigils.httpChronos -d:chronosOpenSSL --cc:${{ matrix.cc }}
