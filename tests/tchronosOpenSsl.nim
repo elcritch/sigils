@@ -36,6 +36,9 @@ when defined(chronosOpenSSL) or defined(features.sigils.httpChronosOpenSSL):
     # write on the client deliberately overlap.
     let sending = client.writer.write(data)
     let reading = client.reader.readLine()
+    let finishing = client.writer.finish()
+    # The server hasn't started its handshake. finish must wait for the write.
+    doAssert not finishing.finished
     await server.handshake()
     doAssert server.getSelectedAlpnProtocol() == "http/1.1"
     await server.writer.write("ready\r\n")
@@ -46,8 +49,10 @@ when defined(chronosOpenSSL) or defined(features.sigils.httpChronosOpenSSL):
     doAssert (await reading) == "ready"
     doAssert client.handshaked
     doAssert client.getSelectedAlpnProtocol() == "http/1.1"
-    await server.writer.finish()
+    await finishing
     var last: byte
+    doAssert (await server.reader.readOnce(addr last, 1)) == 0
+    await server.writer.finish()
     doAssert (await client.reader.readOnce(addr last, 1)) == 0
 
   proc cancelHandshake(roots: TrustAnchorStore) {.async.} =
@@ -66,6 +71,44 @@ when defined(chronosOpenSSL) or defined(features.sigils.httpChronosOpenSSL):
     discard await peer.readOnce(addr first, 1)
     await cancelAndWait(pending)
     doAssert pending.cancelled()
+    doAssert client.reader.stopped and client.writer.stopped
+
+  proc failedHandshake(stream: TLSAsyncStream): Future[
+      ref AsyncStreamError] {.async.} =
+    try:
+      await stream.handshake()
+      raiseAssert "Expected TLS handshake failure"
+    except AsyncStreamError as exc:
+      return exc
+
+  proc rejectAlpn(key: TLSPrivateKey, cert: TLSCertificate,
+      roots: TrustAnchorStore) {.async.} =
+    let listener = createStreamServer(initTAddress("127.0.0.1:0"))
+    defer: await listener.closeWait()
+    let connecting = connect(listener.localAddress)
+    let peer = await listener.accept()
+    defer: await peer.closeWait()
+    let local = await connecting
+    defer: await local.closeWait()
+    let server = newTLSServerAsyncStream(newAsyncStreamReader(peer),
+      newAsyncStreamWriter(peer), key, cert, flags = {FailOnAlpnMismatch},
+      alpnProtocols = ["http/1.1"])
+    defer: await server.closePair()
+    let client = newTLSClientAsyncStream(newAsyncStreamReader(local),
+      newAsyncStreamWriter(local), "localhost", trustAnchors = roots,
+      alpnProtocols = ["h2"])
+    defer: await client.closePair()
+    let pending = client.failedHandshake()
+    let original = await server.failedHandshake()
+    # The transport stays open. Only a fatal alert can finish the peer.
+    let alert = await pending
+    doAssert alert of TLSStreamProtocolError
+    doAssert original of TLSStreamProtocolError
+    for stream in [client, server]:
+      doAssert stream.reader.failed and stream.writer.failed
+      doAssert stream.reader.error == stream.writer.error
+    doAssert server.reader.error == original
+    doAssert (await server.failedHandshake()) == original
 
   proc runTests() =
     let dir = createTempDir("sigils-chronos-", "")
@@ -91,6 +134,8 @@ when defined(chronosOpenSSL) or defined(features.sigils.httpChronosOpenSSL):
       test "bidirectional records, ALPN and shutdown with a reused context":
         for i in 0..1:
           waitFor exercise(key, cert, roots, cache).wait(10.seconds)
+      test "sends a fatal alert and preserves the handshake error":
+        waitFor rejectAlpn(key, cert, roots).wait(5.seconds)
       test "cancels a handshake waiting for the peer":
         waitFor cancelHandshake(roots).wait(10.seconds)
 

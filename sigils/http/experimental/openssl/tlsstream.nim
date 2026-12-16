@@ -69,15 +69,33 @@ type
     input: AsyncStreamReader
     output: AsyncStreamWriter
     handshakeLock, writeLock, flushLock: AsyncLock
-    ready, failed, readerClosed, writerClosed: bool
+    ready, stopped, readerClosed, writerClosed: bool
+    error: ref AsyncStreamError
+    # Borrow the endpoints only for synchronous state changes. Each
+    # endpoint unregisters itself before its storage can go away.
+    reader {.cursor.}: AsyncStreamReader
+    writer {.cursor.}: AsyncStreamWriter
     incoming, outgoing: array[RecordSize, byte]
     readFut: Future[int].Raising([CancelledError, AsyncStreamError])
     writeFut: Future[void].Raising([CancelledError, AsyncStreamError])
 
+  Endpoint = object
+    session: Session
+    isWriter: bool
+
+proc `=destroy`(link: Endpoint) =
+  if link.session != nil:
+    if link.isWriter: link.session.writer = nil
+    else: link.session.reader = nil
+    `=destroy`(link.session)
+
+proc `=copy`(dest: var Endpoint, src: Endpoint) {.error.}
+
+type
   TLSStreamReader* = ref object of AsyncStreamReader
-    session: Session
+    link: Endpoint
   TLSStreamWriter* = ref object of AsyncStreamWriter
-    session: Session
+    link: Endpoint
   TLSAsyncStream* = ref object of RootRef
     reader*: TLSStreamReader
     writer*: TLSStreamWriter
@@ -230,23 +248,37 @@ template withLock(lock: AsyncLock, body: untyped) =
       except AsyncLockError:
         raiseAssert "TLS lock released twice"
 
-proc abort(s: Session) {.async: (raises: []).} =
-  s.failed = true
+proc stop(s: Session, error: ref AsyncStreamError = nil) =
+  # Keep the first cause when cancelling I/O wakes the opposite direction.
+  if s.stopped: return
+  s.stopped = true
+  s.error = error
+  template update(endpoint: untyped) =
+    if endpoint != nil and endpoint.state == AsyncStreamState.Running:
+      if error == nil:
+        endpoint.state = AsyncStreamState.Stopped
+      else:
+        endpoint.setError(error)
+  update(s.reader)
+  update(s.writer)
+
+proc cancelIO(s: Session) {.async: (raises: []).} =
   if s.readFut != nil and not s.readFut.finished:
     await cancelAndWait(s.readFut)
   if s.writeFut != nil and not s.writeFut.finished:
     await cancelAndWait(s.writeFut)
 
-proc checkOpen(s: Session) {.raises: [TLSStreamError].} =
-  if s.failed:
-    raise newException(TLSStreamError, "TLS stream closed")
+proc checkOpen(s: Session) {.raises: [AsyncStreamError].} =
+  if s.error != nil: raise s.error
+  if s.stopped: raise newAsyncStreamUseClosedError()
 
-proc flush(s: Session) {.async: (raises: [CancelledError, AsyncStreamError]).} =
+proc flush(s: Session, alert = false) {.
+    async: (raises: [CancelledError, AsyncStreamError]).} =
   let bio = SSL_get_wbio(s.native.handle)
   if BIO_ctrl_pending(bio) == 0: return
   # The read side can also generate output. Never let it overtake a write.
   withLock(s.flushLock):
-    s.checkOpen()
+    if not alert: s.checkOpen()
     while BIO_ctrl_pending(bio) > 0:
       let count = BIO_read(bio, addr s.outgoing[0], RecordSize)
       if count <= 0: raise protocolError("TLS output error")
@@ -297,17 +329,28 @@ proc drive(s: Session, op: Operation, data: pointer = nil, length = 0):
       if error == SSL_ERROR_ZERO_RETURN and op == ReadData:
         return 0
       if error != SSL_ERROR_WANT_READ and error != SSL_ERROR_WANT_WRITE:
-        raise protocolError("TLS protocol error")
+        # Save the thread-local OpenSSL error before flushing. A peer may
+        # still be waiting for our alert even if the transport stays open.
+        let cause = protocolError("TLS protocol error")
+        s.stop(cause)
+        if BIO_ctrl_pending(SSL_get_wbio(ssl)) > 0:
+          try:
+            await s.flush(alert = true).wait(1.seconds)
+          except AsyncStreamError, AsyncTimeoutError:
+            discard # A failed alert must not replace the original error.
+        raise cause
       await s.flush()
       if error == SSL_ERROR_WANT_READ and not (await s.receive()):
         # Match Chronos' self-terminating protocol semantics for transport EOF.
         if op == ReadData: return 0
         raise newException(TLSStreamProtocolError, "Unexpected EOF during TLS")
   except CancelledError as exc:
-    await s.abort()
+    s.stop()
+    await s.cancelIO()
     raise exc
   except AsyncStreamError as exc:
-    await s.abort()
+    s.stop(exc)
+    await s.cancelIO()
     raise exc
 
 proc handshake(s: Session) {.async: (raises: [CancelledError,
@@ -321,23 +364,23 @@ proc handshake(s: Session) {.async: (raises: [CancelledError,
 
 proc handshake*(stream: SomeTLSStreamType): Future[void] {.
     async: (raw: true, raises: [CancelledError, AsyncStreamError]).} =
-  when stream is TLSAsyncStream: stream.reader.session.handshake()
-  else: stream.session.handshake()
+  when stream is TLSAsyncStream: stream.reader.link.session.handshake()
+  else: stream.link.session.handshake()
 
 proc handshaked*(stream: SomeTLSStreamType): bool =
-  when stream is TLSAsyncStream: stream.reader.session.ready
-  else: stream.session.ready
+  when stream is TLSAsyncStream: stream.reader.link.session.ready
+  else: stream.link.session.ready
 
 proc getSelectedAlpnProtocol*(stream: TLSAsyncStream): string =
   var length: cuint
-  let data = sigils_selected(stream.reader.session.native.handle, addr length)
+  let data = sigils_selected(stream.reader.link.session.native.handle, addr length)
   if length > 0:
     result.setLen(length)
     copyMem(addr result[0], data, length)
 
 proc readImpl(reader: AsyncStreamReader, buf: pointer, len: int): Future[int] {.
     async: (raises: [CancelledError, AsyncStreamError]).} =
-  let s = TLSStreamReader(reader).session
+  let s = TLSStreamReader(reader).link.session
   await s.handshake()
   let count = await s.drive(ReadData, buf, len)
   if count == 0 and not reader.closed:
@@ -346,9 +389,12 @@ proc readImpl(reader: AsyncStreamReader, buf: pointer, len: int): Future[int] {.
 
 proc writeImpl(writer: AsyncStreamWriter, buf: pointer, len: int) {.
     async: (raises: [CancelledError, AsyncStreamError]).} =
-  let s = TLSStreamWriter(writer).session
-  await s.handshake()
+  let s = TLSStreamWriter(writer).link.session
+  # Serialize the first handshake with finish as well as subsequent writes.
   withLock(s.writeLock):
+    if writer.closed or writer.finished:
+      raise newAsyncStreamUseClosedError()
+    await s.handshake()
     var offset = 0
     while offset < len:
       let p = cast[pointer](cast[uint](buf) + uint(offset))
@@ -356,22 +402,26 @@ proc writeImpl(writer: AsyncStreamWriter, buf: pointer, len: int) {.
 
 proc finishImpl(writer: AsyncStreamWriter) {.
     async: (raises: [CancelledError, AsyncStreamError]).} =
-  let s = TLSStreamWriter(writer).session
+  let s = TLSStreamWriter(writer).link.session
   withLock(s.writeLock):
-    if s.ready and not s.failed and not writer.atEof:
+    if s.ready and not s.stopped and not writer.atEof:
       discard await s.drive(Shutdown)
-    if not writer.closed:
+    if writer.state == AsyncStreamState.Running:
       writer.state = AsyncStreamState.Finished
 
 proc closeReader(reader: AsyncStreamReader) {.async: (raises: []).} =
-  let s = TLSStreamReader(reader).session
+  let s = TLSStreamReader(reader).link.session
   s.readerClosed = true
-  if s.writerClosed: await s.abort()
+  if s.writerClosed:
+    s.stop()
+    await s.cancelIO()
 
 proc closeWriter(writer: AsyncStreamWriter) {.async: (raises: []).} =
-  let s = TLSStreamWriter(writer).session
+  let s = TLSStreamWriter(writer).link.session
   s.writerClosed = true
-  if s.readerClosed: await s.abort()
+  if s.readerClosed:
+    s.stop()
+    await s.cancelIO()
 
 proc wrap(ctx: Context, input: AsyncStreamReader, output: AsyncStreamWriter,
     bufferSize: int, server: bool, host: string): TLSAsyncStream {.
@@ -384,9 +434,12 @@ proc wrap(ctx: Context, input: AsyncStreamReader, output: AsyncStreamWriter,
     if host.len == 0: nil else: host.cstring, cint(isIpAddress(host)))
   requireInit(s.native.handle != nil, "Could not initialize TLS session")
   let
-    reader = TLSStreamReader(session: s, rsource: input, tsource: input.tsource)
-    writer = TLSStreamWriter(session: s, wsource: output,
-        tsource: output.tsource)
+    reader = TLSStreamReader(link: Endpoint(session: s), rsource: input,
+        tsource: input.tsource)
+    writer = TLSStreamWriter(link: Endpoint(session: s, isWriter: true),
+        wsource: output, tsource: output.tsource)
+  s.reader = reader
+  s.writer = writer
   var rv = AsyncStreamReaderVtbl.initSimpleVtbl(readImpl, bufferSize)
   rv.close = closeReader
   var wv = AsyncStreamWriterVtbl.initSimpleVtbl(writeImpl)
