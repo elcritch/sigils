@@ -21,7 +21,7 @@ when defined(features.sigils.httpAsync) or defined(features.sigils.httpChronos):
 
     ServerArgs = object
       steps: seq[ResponseStep]
-      requests: ptr Channel[string]
+      requests: ptr system.Channel[string]
       deadline: MonoTime
 
   proc submit(self: Observer, id: uint64, url: string) {.signal.}
@@ -104,7 +104,7 @@ when defined(features.sigils.httpAsync) or defined(features.sigils.httpChronos):
     startLocalThreadDefault()
     let home = getCurrentSigilThread()
     let deadline = getMonoTime() + FixtureTimeout
-    var requests: Channel[string]
+    var requests: system.Channel[string]
     requests.open()
     defer: requests.close()
     var server: Thread[ServerArgs]
