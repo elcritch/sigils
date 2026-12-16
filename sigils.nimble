@@ -42,3 +42,6 @@ feature "httpAsync":
 
 feature "httpChronos":
   requires "https://github.com/status-im/nim-chronos >= 4.4.0"
+
+feature "httpChronosOpenSSL":
+  requires "https://github.com/status-im/nim-chronos >= 4.4.0"

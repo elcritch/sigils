@@ -1,3 +1,9 @@
+## Unreleased
+
+- Add an experimental OpenSSL option for Chronos HTTP downloads. The
+  application opts in through its NimScript configuration. BearSSL remains
+  the default for `httpChronos`.
+
 ## 0.42.0
 
 - `SigilName` now defaults to Nim's `string`. Enable `sigNameAsStackString`

@@ -1,7 +1,8 @@
 ## Queued HTTP downloads with a backend chosen at build time.
 ##
 ## Enable the ``httpAsync`` (std/asyncdispatch, OpenSSL with ``-d:ssl``) or
-## ``httpChronos`` (Chronos, BearSSL) package feature. Both backends share one
+## ``httpChronos`` (Chronos, BearSSL by default) package feature. See the
+## experimental OpenSSL patch in ``http/experimental``. Both backends share one
 ## API: ``newDownloadThread``, ``newDownloadQueue``, the ``enqueueDownload``,
 ## ``enqueueRequest``, ``cancelDownload`` and ``closeDownloads`` slots, and the
 ## ``downloadHeaders``, ``downloadData`` and ``downloadFinished`` signals.
