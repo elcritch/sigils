@@ -9,7 +9,7 @@ import common
 
 when defined(chronosOpenSSL) or defined(features.sigils.httpChronosOpenSSL):
   when not declared(httpclient.sigilsChronosOpenSSL):
-    {.error: "Include deps/sigils/sigils/http/experimental/chronosOpenSsl.nims in your config.nims to enable the Chronos OpenSSL patch".}
+    {.error: "Add include \"sigils/http/experimental/chronosOpenSsl.nims\" to your config.nims to enable the Chronos OpenSSL patch".}
 
 export
   MaxDownloadRedirects, DownloadCancelled, DownloadQueueClosed,

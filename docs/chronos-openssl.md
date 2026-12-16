@@ -6,28 +6,35 @@ stream API used by Sigils and has been tested with Chronos 4.4 and 4.6.
 
 ## Enable it in an application
 
-1. Keep the `httpChronos` feature in your Sigils dependency.
-2. Install OpenSSL 3 or newer, including development headers and libraries.
-3. Include the helper in your application's `config.nims`. Nim only loads
-   project configuration from the application's own directory hierarchy.
-   Adjust the path if you use a different Atlas dependency directory.
+Install OpenSSL 3 or newer, including development headers and libraries.
+Request the feature in the application's `.nimble` file. If you already
+depend on Sigils, add `httpChronosOpenSSL` to that requirement's feature list.
 
 ```nim
-include "deps/sigils/sigils/http/experimental/chronosOpenSsl.nims"
+requires "gh:elcritch/sigils >= 0.42.1 [httpChronosOpenSSL]"
 ```
 
-With this setup, switch by recompiling the same source.
+Include the helper once in the application's `config.nims`. Atlas adds
+Sigils to Nim's search path, so this works with custom dependency directories.
+
+```nim
+include "sigils/http/experimental/chronosOpenSsl.nims"
+```
+
+Run `atlas install`, then build with `nim c app.nim`. Atlas writes the feature
+define into `nim.cfg`. Nim loads the application's `config.nims` on each build,
+and the helper registers the patch when the feature is present. Nim does
+not automatically run a dependency's project configuration.
+
+To switch per build, replace `httpChronosOpenSSL` with `httpChronos`, rerun
+`atlas install`, and leave the include in place.
 
 ```sh
 nim c app.nim                       # BearSSL
 nim c -d:chronosOpenSSL app.nim     # OpenSSL
 ```
 
-For an application that always wants OpenSSL, request the Sigils
-`httpChronosOpenSSL` feature instead of `httpChronos` and include the same
-helper. This enables the Chronos HTTP backend and the patch without a
-command-line define. To return to BearSSL, restore `httpChronos` and rerun
-Atlas. The separate `-d:ssl` option enables TLS for Nim's standard HTTP client.
+The separate `-d:ssl` option enables TLS for Nim's standard HTTP client.
 
 The helper uses NimScript's `patchFile("chronos", "tlsstream", ...)`.
 It affects **every** import of Chronos TLS in the build, including other
@@ -70,16 +77,18 @@ takes precedence over both.
 
 ## Test in the Sigils checkout
 
-Sigils already includes the helper. Install the `openssl` command for test
-certificates. These tests run against local servers.
+Only `tests/config.nims` loads the helper, and only for explicit OpenSSL
+builds. Normal Chronos tests use upstream BearSSL. Install the `openssl`
+command for local test certificates.
 
 ```sh
 atlas install --feature=httpChronos
+atlas-run tests chronosDownloads.nim
 atlas-run tests chronosOpenSsl.nim chronosDownloads.nim -- -d:chronosOpenSSL
 atlas-run tests httpTlsLoopback.nim -- -d:chronosOpenSSL -d:ssl
 ```
 
-The second test command uses a std/asyncnet TLS server. On macOS point that
+The last test command uses a std/asyncnet TLS server. On macOS point that
 server at the same OpenSSL installation, for example by setting
 `DYLD_LIBRARY_PATH="$(brew --prefix openssl@3)/lib"` for the test process.
 For public HTTPS checks run

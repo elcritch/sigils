@@ -15,7 +15,10 @@
 const sigilsHttpBackend* {.strdefine.} = ""
   ## ``async`` or ``chronos``; empty selects from the enabled features.
 
-when not defined(features.sigils.httpAsync) and
+when defined(features.sigils.httpChronosOpenSSL) and
+    not defined(features.sigils.httpChronos):
+  {.fatal: "httpChronosOpenSSL requires include \"sigils/http/experimental/chronosOpenSsl.nims\" in the application's config.nims".}
+elif not defined(features.sigils.httpAsync) and
     not defined(features.sigils.httpChronos):
   {.error: "enable the sigils 'httpAsync' or 'httpChronos' package feature before importing sigils/http".}
 

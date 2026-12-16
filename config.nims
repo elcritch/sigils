@@ -44,5 +44,3 @@ task testTsan, "Compile and run all tests in tests/":
 
 task testThreadPoolTsan, "Compile and run thread pool tests with ThreadSanitizer":
   runTsanTest("tests/tthreadPool.nim")
-
-include "sigils/http/experimental/chronosOpenSsl.nims"

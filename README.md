@@ -497,7 +497,7 @@ cancellation (`cancelDownload`, `closeDownloads`) are reported through
 body limit to every response, including redirects.
 
 To try OpenSSL with `httpChronos`, include
-`"deps/sigils/sigils/http/experimental/chronosOpenSsl.nims"` from your
+`"sigils/http/experimental/chronosOpenSsl.nims"` from your
 application's `config.nims` and compile with `-d:chronosOpenSSL`. The
 `httpChronosOpenSSL` Atlas feature enables that switch automatically when
 the script is included. This replaces the Chronos TLS module throughout

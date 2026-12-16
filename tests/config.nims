@@ -1,6 +1,10 @@
 --path:
   "../"
 
+# Ordinary Chronos tests use upstream BearSSL.
+when defined(chronosOpenSSL) or defined(features.sigils.httpChronosOpenSSL):
+  include "../sigils/http/experimental/chronosOpenSsl.nims"
+
 --gc:
   arc
 --threads:
