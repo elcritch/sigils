@@ -3,6 +3,11 @@ when defined(features.sigils.httpChronos):
   import sigils
   import sigils/threadChronos
   import sigils/http/chronosDownloads
+  from chronos/streams/tlsstream import nil
+
+  static:
+    doAssert declared(tlsstream.sigilsChronosOpenSSL) ==
+      (defined(chronosOpenSSL) or defined(features.sigils.httpChronosOpenSSL))
 
   type Observer = ref object of Agent
     finished: bool

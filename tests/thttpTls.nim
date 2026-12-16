@@ -69,7 +69,8 @@ when defined(sigilsNetworkTests) and
       check observer.finished
       check observer.bytes == 0
       # Require a certificate failure, not an unrelated handshake error.
-      when HttpBackend == "chronos":
+      when HttpBackend == "chronos" and not (defined(chronosOpenSSL) or
+          defined(features.sigils.httpChronosOpenSSL)):
         check "X509NotTrusted" in observer.error
       else:
         check "certificate verify failed" in observer.error

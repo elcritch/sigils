@@ -466,7 +466,8 @@ responses through signals. Enable one or both backends as package features:
 | Feature | Runs on | TLS |
 | --- | --- | --- |
 | `httpAsync` | `AsyncSigilThread` (std/asyncdispatch, std/httpclient) | OpenSSL with `-d:ssl` |
-| `httpChronos` | `SigilChronosThread` (Chronos) | BearSSL |
+| `httpChronos` | `SigilChronosThread` (Chronos) | BearSSL by default |
+| `httpChronosOpenSSL` | `SigilChronosThread` (Chronos) | [Experimental OpenSSL patch](docs/chronos-openssl.md) |
 
 Both backends share one API, so code written against `sigils/http` switches
 backends with a build flag. With both features enabled, Chronos is used unless
@@ -495,7 +496,14 @@ cancellation (`cancelDownload`, `closeDownloads`) are reported through
 `downloadFinished` too. Both backends follow up to five redirects and apply the
 body limit to every response, including redirects.
 
-On macOS, `-d:ssl` loads the system LibreSSL by default, which fails the
+To try OpenSSL with `httpChronos`, include
+`"sigils/http/experimental/chronosOpenSsl.nims"` from your
+application's `config.nims` and compile with `-d:chronosOpenSSL`. The
+`httpChronosOpenSSL` Atlas feature enables that switch automatically when
+the script is included. This replaces the Chronos TLS module throughout
+the executable. See the [setup and limitations](docs/chronos-openssl.md).
+
+For the std/async backend on macOS, `-d:ssl` loads the system LibreSSL by default, which fails the
 handshake with many current servers; point the process at OpenSSL 3 (for
 example with `DYLD_LIBRARY_PATH=/opt/homebrew/opt/openssl@3/lib`) or link
 OpenSSL statically. `tests/thttpTls.nim` checks real HTTPS downloads and

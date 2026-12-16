@@ -1,4 +1,4 @@
-version = "0.42.0"
+version = "0.42.1"
 author = "Jaremy Creechley"
 description = "A slot and signals implementation for the Nim programming language"
 license = "MIT"
@@ -41,4 +41,7 @@ feature "httpAsync":
   discard
 
 feature "httpChronos":
+  requires "https://github.com/status-im/nim-chronos >= 4.4.0"
+
+feature "httpChronosOpenSSL":
   requires "https://github.com/status-im/nim-chronos >= 4.4.0"

@@ -1,11 +1,15 @@
 ## Queued streaming HTTP downloads on a ``SigilChronosThread``.
-## HTTPS uses Chronos' BearSSL TLS stream.
+## HTTPS uses the project's selected Chronos TLS stream.
 
 import std/[deques, tables, uri]
 import chronos
 import chronos/apps/http/httpclient
 import ../[actors, core]
 import common
+
+when defined(chronosOpenSSL) or defined(features.sigils.httpChronosOpenSSL):
+  when not declared(httpclient.sigilsChronosOpenSSL):
+    {.error: "Add include \"sigils/http/experimental/chronosOpenSsl.nims\" to your config.nims to enable the Chronos OpenSSL patch".}
 
 export
   MaxDownloadRedirects, DownloadCancelled, DownloadQueueClosed,
@@ -70,7 +74,8 @@ proc newRequest(
 ): HttpClientRequestRef {.raises: [ValueError].} =
   HttpClientRequestRef.new(
     session, url, options.httpMethod.chronosMethod(),
-    maxResponseHeadersSize = max(HttpMaxHeadersSize, options.maxResponseHeadersSize),
+    maxResponseHeadersSize = max(HttpMaxHeadersSize,
+        options.maxResponseHeadersSize),
     headers = options.headers, body = options.body.toOpenArrayByte(0,
         options.body.high),
   ).valueOr:

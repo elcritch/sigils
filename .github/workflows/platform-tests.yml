@@ -26,7 +26,8 @@ jobs:
             testBackend: ic
             # This Atlas revision supports selecting `nim ic` in atlas-run.
             atlasRef: 6368429cbaf7145903c722025304f23b9b011f38
-          - {os: macos-latest, cc: clang, nimversion: '2.2.12'}
+          # Use Intel while hosted macOS arm64 jobs fail to acquire a runner.
+          - {os: macos-26-intel, cc: clang, nimversion: '2.2.12'}
           - {os: windows-latest, cc: gcc, nimversion: '2.2.12'}
     steps:
       - uses: actions/checkout@v4
@@ -53,7 +54,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ${{ matrix.cc }}
+          sudo apt-get install -y ${{ matrix.cc }} libssl-dev openssl
           ${{ matrix.cc }} --version
 
       - name: Install Windows compiler and TLS libraries
@@ -117,6 +118,21 @@ jobs:
           atlas-run tests ${{ matrix.testBackend && format('--backend:{0}', matrix.testBackend) || '' }} \
             --only-errors httpTlsLoopback.nim \
             -- -d:features.sigils.httpAsync -d:ssl --cc:${{ matrix.cc }}
+
+      - name: Check experimental Chronos OpenSSL streams
+        if: matrix.testBackend != 'ic'
+        run: |
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            brew list --versions openssl@3 || brew install openssl@3
+            openssl_prefix="$(brew --prefix openssl@3)"
+            export PATH="$openssl_prefix/bin:$PATH"
+          fi
+          atlas-run tests --only-errors chronosOpenSsl.nim chronosDownloads.nim \
+            -- -d:features.sigils.httpChronos -d:chronosOpenSSL --cc:${{ matrix.cc }}
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            atlas-run tests --only-errors httpTlsLoopback.nim \
+              -- -d:features.sigils.httpChronos -d:chronosOpenSSL -d:ssl --cc:${{ matrix.cc }}
+          fi
 
       - name: Check runtime isolation and protocol cache lifetime with ORC
         run: |

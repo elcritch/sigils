@@ -6,6 +6,7 @@ import std/[monotimes, times]
 import std/atomics
 
 import sigils
+import sigils/rchannels
 import sigils/threads
 
 type
@@ -146,7 +147,7 @@ suite "threaded agent slots":
 
     let wa: WeakRef[SomeAction] = a.unsafeWeakRef()
     type ActionCall = typeof(wa.valueChanged(137))
-    var agentResults = newChan[ActionCall]()
+    let agentResults = newRChan[ActionCall](elements = 1)
 
     emit wa.valueChanged(137)
     check ActionCall is SigilLocalCall[WeakRef[SomeAction], (int, )]
@@ -165,8 +166,9 @@ suite "threaded agent slots":
     var thread: Thread[WeakRef[SomeAction]]
     createThread(thread, threadTestProc, wa)
     thread.joinThread()
-    let resp = agentResults.recv()
-    # echo "RESP: ", resp
+    # The producer has joined, so the call must already be queued.
+    var resp: ActionCall
+    require agentResults.tryRecv(resp)
     emit resp
 
     check b.value == 1337

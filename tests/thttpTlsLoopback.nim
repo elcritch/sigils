@@ -1,11 +1,19 @@
-when defined(ssl) and defined(features.sigils.httpAsync):
+const testChronos = defined(features.sigils.httpChronos) and
+  (defined(chronosOpenSSL) or defined(features.sigils.httpChronosOpenSSL))
+
+# The loopback server uses std/asyncnet, hence -d:ssl for either client.
+when defined(ssl) and (defined(features.sigils.httpAsync) or testChronos):
   import std/[
     asyncdispatch, asyncnet, monotimes, net, os, osproc, strutils, tables,
     tempfiles, times, unittest,
   ]
   import sigils
-  import sigils/threadAsyncs
-  import sigils/http/asyncDownloads
+  when testChronos:
+    import sigils/threadChronos
+    import sigils/http/chronosDownloads
+  else:
+    import sigils/threadAsyncs
+    import sigils/http/asyncDownloads
 
   const OkResponse = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n" &
     "Connection: close\r\n\r\nhello"
@@ -63,12 +71,16 @@ when defined(ssl) and defined(features.sigils.httpAsync):
   proc download(url: string, servers: varargs[LoopbackServer]): Observer =
     startLocalThreadDefault()
     let home = getCurrentSigilThread()
-    let worker = newSigilAsyncThread()
+    let worker =
+      when testChronos: newSigilChronosThread()
+      else: newSigilAsyncThread()
     worker.start()
     defer:
       worker.stop()
       worker.join()
-    var queue = newAsyncDownloadQueue()
+    var queue =
+      when testChronos: newChronosDownloadQueue()
+      else: newAsyncDownloadQueue()
     let proxy = queue.moveToThread(worker)
     result = Observer()
     connectThreaded(result, submit, proxy, enqueueDownload)
@@ -124,7 +136,31 @@ when defined(ssl) and defined(features.sigils.httpAsync):
     # worker because std/httpclient caches the default context per thread.
     delEnv("SSL_CERT_DIR")
     putEnv("SSL_CERT_FILE", caFile)
-    suite "stdlib HTTPS peer verification":
+    suite "HTTPS peer verification":
+      test "rejects an unknown issuer":
+        putEnv("SSL_CERT_FILE", caDir / "wrong.invalid.pem")
+        defer: putEnv("SSL_CERT_FILE", caFile)
+        let server = startServer(dnsCert)
+        defer: server.close()
+        let observer = download(server.url(), server)
+        check "certificate verify failed" in observer.error
+        check observer.status == 0
+        check observer.body == ""
+        check not server.response.read()
+
+      test "streams a body across TLS records":
+        let body = repeat("hello", 16384)
+        let server = startServer(dnsCert,
+          "HTTP/1.1 200 OK\r\nContent-Length: " &
+          $body.len & "\r\nConnection: close\r\n\r\n" & body)
+        defer: server.close()
+        let observer = download(server.url(), server)
+        check observer.error == ""
+        check observer.status == 200
+        check observer.body.len == body.len
+        check observer.body == body
+        check server.response.read()
+
       test "accepts a DNS match with SSL_CERT_FILE":
         let server = startServer(dnsCert)
         defer: server.close()
