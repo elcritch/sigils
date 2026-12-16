@@ -63,15 +63,17 @@ takes precedence over both.
 
 ## Scope
 
-- The adapter uses memory BIOs over existing Chronos streams. The client
-  and server retain the Chronos TLS 1.2 maximum. OpenSSL policy may further
-  restrict older versions. Renegotiation is disabled.
+- The adapter uses memory BIOs over existing Chronos streams. Clients and
+  servers negotiate up to TLS 1.3 by default and can use TLS 1.2 with older
+  peers. Set `maxVersion = TLSVersion.TLS12` on a stream to cap it at TLS 1.2.
+  OpenSSL policy may further restrict older versions. Renegotiation is disabled.
 - Use this for self-terminating protocols such as HTTP. As in Chronos,
   transport EOF alone does not establish a verified TLS shutdown.
 - Direct access to BearSSL engine fields, raw BearSSL trust anchors and
   BearSSL numeric errors is incompatible. The adapter accepts PEM certificate
-  chains, unencrypted PKCS#8 PEM or DER keys, and ALPN lists. Server session
-  cache capacity is approximate. Keep each cache local to one event loop.
+  chains, unencrypted PKCS#8 PEM or DER keys, and ALPN lists. A TLS 1.3 server
+  sends a stateful session ticket when supplied with a session cache. Cache
+  capacity is approximate. Keep each cache local to one event loop.
 - The patch uses ARC or ORC, like Sigils. It requires the C backend and
   OpenSSL headers. Apple LibreSSL is unsupported.
 

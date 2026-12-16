@@ -20,6 +20,7 @@ when prefix.len > 0:
 {.push header: headerPath, raises: [].}
 type
   SslObj {.importc: "SSL", incompleteStruct.} = object
+  SslSessionObj {.importc: "SSL_SESSION", incompleteStruct.} = object
   CtxObj {.importc: "SSL_CTX", incompleteStruct.} = object
   CertObj {.importc: "X509", incompleteStruct.} = object
   KeyObj {.importc: "EVP_PKEY", incompleteStruct.} = object
@@ -50,6 +51,9 @@ proc SSL_CTX_check_private_key*(ctx: Ctx): cint
 proc SSL_CTX_get_cert_store*(ctx: Ctx): ptr StoreObj
 proc X509_STORE_add_cert*(store: ptr StoreObj, cert: Cert): cint
 proc SSL_free*(ssl: Ssl)
+proc SSL_version*(ssl: Ssl): cint
+proc SSL_get_session*(ssl: Ssl): ptr SslSessionObj
+proc SSL_SESSION_has_ticket*(session: ptr SslSessionObj): cint
 proc SSL_do_handshake*(ssl: Ssl): cint
 proc SSL_get_error*(ssl: Ssl, ret: cint): cint
 proc sigils_selected*(ssl: Ssl, len: ptr cuint): cstring

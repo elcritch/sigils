@@ -15,7 +15,7 @@ const
 
 type
   TLSVersion* {.pure.} = enum
-    TLS10 = 0x0301, TLS11 = 0x0302, TLS12 = 0x0303
+    TLS10 = 0x0301, TLS11 = 0x0302, TLS12 = 0x0303, TLS13 = 0x0304
 
   TLSFlags* {.pure.} = enum
     NoVerifyHost, NoVerifyServerName, EnforceServerPref, NoRenegotiation,
@@ -452,7 +452,7 @@ proc wrap(ctx: Context, input: AsyncStreamReader, output: AsyncStreamWriter,
 proc newTLSClientAsyncStream*(rsource: AsyncStreamReader,
     wsource: AsyncStreamWriter, serverName: string,
     bufferSize = RecordSize, minVersion = TLSVersion.TLS12,
-    maxVersion = TLSVersion.TLS12, flags: set[TLSFlags] = {},
+    maxVersion = TLSVersion.TLS13, flags: set[TLSFlags] = {},
     trustAnchors: TrustAnchorStore = nil, certificate: TLSCertificate = nil,
     privateKey: TLSPrivateKey = nil, alpnProtocols: openArray[string] = []
 ): TLSAsyncStream {.raises: [TLSStreamInitError].} =
@@ -482,7 +482,7 @@ proc newTLSClientAsyncStream*(rsource: AsyncStreamReader,
 proc newTLSServerAsyncStream*(rsource: AsyncStreamReader,
     wsource: AsyncStreamWriter, privateKey: TLSPrivateKey,
     certificate: TLSCertificate, bufferSize = RecordSize,
-    minVersion = TLSVersion.TLS11, maxVersion = TLSVersion.TLS12,
+    minVersion = TLSVersion.TLS11, maxVersion = TLSVersion.TLS13,
     cache: TLSSessionCache = nil, flags: set[TLSFlags] = {},
     alpnProtocols: openArray[string] = []
 ): TLSAsyncStream {.raises: [TLSStreamInitError, TLSStreamProtocolError].} =

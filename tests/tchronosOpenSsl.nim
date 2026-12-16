@@ -1,8 +1,9 @@
 ## Exercises the patched TLS stream itself without std/net's -d:ssl.
 when defined(chronosOpenSSL) or defined(features.sigils.httpChronosOpenSSL):
-  import std/[os, osproc, strutils, tempfiles, unittest]
+  import std/[importutils, os, osproc, strutils, tempfiles, unittest]
   import chronos
   import chronos/apps/http/[httpclient, shttpserver]
+  import sigils/http/experimental/openssl/bindings
 
   static:
     doAssert httpclient.sigilsChronosOpenSSL
@@ -14,8 +15,18 @@ when defined(chronosOpenSSL) or defined(features.sigils.httpChronosOpenSSL):
     await tls.writer.wsource.closeWait()
     await tls.reader.rsource.closeWait()
 
+  # Inspect the negotiated protocol and ticket without exporting native handles.
+  proc sslHandle(stream: TLSAsyncStream): Ssl =
+    privateAccess(TLSStreamReader)
+    privateAccess(typeof(stream.reader.link))
+    let state = stream.reader.link.session
+    privateAccess(typeof(state))
+    privateAccess(typeof(state.native))
+    state.native.handle
+
   proc exercise(key: TLSPrivateKey, cert: TLSCertificate,
-      roots: TrustAnchorStore, cache: TLSSessionCache) {.async.} =
+      roots: TrustAnchorStore, cache: TLSSessionCache = nil,
+      capServerAtTls12 = false) {.async.} =
     let listener = createStreamServer(initTAddress("127.0.0.1:0"))
     defer: await listener.closeWait()
     let connecting = connect(listener.localAddress)
@@ -23,9 +34,17 @@ when defined(chronosOpenSSL) or defined(features.sigils.httpChronosOpenSSL):
     defer: await peer.closeWait()
     let local = await connecting
     defer: await local.closeWait()
-    let server = newTLSServerAsyncStream(newAsyncStreamReader(peer),
-      newAsyncStreamWriter(peer), key, cert, cache = cache,
-      alpnProtocols = ["http/1.1", "h2"])
+    let
+      input = newAsyncStreamReader(peer)
+      output = newAsyncStreamWriter(peer)
+      protocols = ["http/1.1", "h2"]
+      server =
+        if capServerAtTls12:
+          newTLSServerAsyncStream(input, output, key, cert, cache = cache,
+            maxVersion = TLSVersion.TLS12, alpnProtocols = protocols)
+        else:
+          newTLSServerAsyncStream(input, output, key, cert, cache = cache,
+            alpnProtocols = protocols)
     defer: await server.closePair()
     let client = newTLSClientAsyncStream(newAsyncStreamReader(local),
       newAsyncStreamWriter(local), "localhost", trustAnchors = roots,
@@ -49,6 +68,14 @@ when defined(chronosOpenSSL) or defined(features.sigils.httpChronosOpenSSL):
     doAssert (await reading) == "ready"
     doAssert client.handshaked
     doAssert client.getSelectedAlpnProtocol() == "http/1.1"
+    let expected = if capServerAtTls12: TLSVersion.TLS12 else: TLSVersion.TLS13
+    doAssert SSL_version(client.sslHandle()) == cint(expected)
+    doAssert SSL_version(server.sslHandle()) == cint(expected)
+    # Reading application data also processes the preceding NewSessionTicket.
+    let session = SSL_get_session(client.sslHandle())
+    doAssert session != nil
+    doAssert (SSL_SESSION_has_ticket(session) == 1) ==
+      (expected == TLSVersion.TLS13 and cache != nil)
     await finishing
     var last: byte
     doAssert (await server.reader.readOnce(addr last, 1)) == 0
@@ -131,9 +158,13 @@ when defined(chronosOpenSSL) or defined(features.sigils.httpChronosOpenSSL):
           discard TLSPrivateKey.init("bad key")
         expect TLSStreamProtocolError:
           discard TLSCertificate.init("bad certificate")
-      test "bidirectional records, ALPN and shutdown with a reused context":
+      test "TLS 1.3 records, ALPN and shutdown with a reused context":
         for i in 0..1:
           waitFor exercise(key, cert, roots, cache).wait(10.seconds)
+      test "negotiates TLS 1.3 without a session ticket when there is no cache":
+        waitFor exercise(key, cert, roots).wait(10.seconds)
+      test "falls back to TLS 1.2 with a capped server":
+        waitFor exercise(key, cert, roots, cache, capServerAtTls12 = true).wait(10.seconds)
       test "sends a fatal alert and preserves the handshake error":
         waitFor rejectAlpn(key, cert, roots).wait(5.seconds)
       test "cancels a handshake waiting for the peer":

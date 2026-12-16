@@ -55,7 +55,9 @@ int sigils_options(SSL_CTX *ctx, int min, int max, int server, int prefer, long 
     SSL_CTX_set_options(ctx, SSL_OP_NO_RENEGOTIATION |
         (prefer ? SSL_OP_CIPHER_SERVER_PREFERENCE : 0));
     if (server) {
+        /* Use stateful TLS 1.3 tickets only when a cache was requested. */
         SSL_CTX_set_options(ctx, SSL_OP_NO_TICKET);
+        if (!SSL_CTX_set_num_tickets(ctx, sessions > 0 ? 1 : 0)) return 0;
         if (sessions > 0) {
             static const unsigned char id[] = "sigils";
             if (!SSL_CTX_set_session_id_context(ctx, id, sizeof(id))) return 0;

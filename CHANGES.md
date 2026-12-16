@@ -1,8 +1,9 @@
 ## 0.42.1
 
 - Add an experimental OpenSSL option for Chronos HTTP downloads. The
-  application opts in through its NimScript configuration. BearSSL remains
-  the default for `httpChronos`.
+  application opts in through its NimScript configuration. The OpenSSL
+  adapter supports TLS 1.3 with TLS 1.2 fallback. BearSSL remains the default
+  for `httpChronos`.
 
 ## 0.42.0
 
