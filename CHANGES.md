@@ -1,4 +1,4 @@
-## Unreleased
+## 0.42.1
 
 - Add an experimental OpenSSL option for Chronos HTTP downloads. The
   application opts in through its NimScript configuration. BearSSL remains
