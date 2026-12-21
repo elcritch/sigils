@@ -1,3 +1,9 @@
+## 0.42.2
+
+- The `binny` feature gives the shared agent hierarchy stable Nim type
+  identities across producer and consumer checkouts. Build both with the
+  feature enabled when sharing agent subclasses across a native library.
+
 ## 0.42.1
 
 - Add an experimental OpenSSL option for Chronos HTTP downloads. The
