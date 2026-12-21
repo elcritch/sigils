@@ -1,6 +1,6 @@
 import std/strformat
 import std/isolation
-import threading/smartptrs
+import thetos/sharedptr
 
 import weakrefs
 export isolation
