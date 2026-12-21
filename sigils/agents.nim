@@ -5,6 +5,7 @@ import smartptrs
 import protocol
 import weakrefs
 import debugs
+import private/typeidentity
 
 when (NimMajor, NimMinor, NimPatch) < (2, 2, 0):
   {.passc: "-fpermissive".}
@@ -37,88 +38,89 @@ const
     defined(sigilsNoClosureSlotEnv)
   sigilsSubscriptionBinarySearchThreshold {.intdefine.} = 16
 
-type
-  AgentProc* = proc(context: Agent, params: SigilParams) {.nimcall.}
-  LocalAgentProc* = proc(context: Agent, params: pointer) {.nimcall.}
-  LocalAgentCloneProc* =
-    proc(context: Agent, params: pointer, mode: CloneMode) {.nimcall.}
-  LocalSlotCloneInfo* = object
-    ## Compile-time marker for generated per-field local clone overloads.
-    discard
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "agents.nim", ["AgentObj", "Agent"]):
+  type
+    AgentProc* = proc(context: Agent, params: SigilParams) {.nimcall.}
+    LocalAgentProc* = proc(context: Agent, params: pointer) {.nimcall.}
+    LocalAgentCloneProc* =
+      proc(context: Agent, params: pointer, mode: CloneMode) {.nimcall.}
+    LocalSlotCloneInfo* = object
+      ## Compile-time marker for generated per-field local clone overloads.
+      discard
 
-  SigilLocalCall*[S, A] = object
-    source*: S
-    procName*: SigilName
-    origin*: SigilId
-    args*: A
+    SigilLocalCall*[S, A] = object
+      source*: S
+      procName*: SigilName
+      origin*: SigilId
+      args*: A
 
-  SignalDescriptor*[A] = object
-    ## A generated signal name paired with its argument tuple type.
-    name*: SigilName
+    SignalDescriptor*[A] = object
+      ## A generated signal name paired with its argument tuple type.
+      name*: SigilName
 
-  SlotEnv* = ref object of RootObj
-    ## Owned environment for receiver-bound closure slots.
+    SlotEnv* = ref object of RootObj
+      ## Owned environment for receiver-bound closure slots.
 
-  SlotConnectionState* = ref object
-    alive*: bool
-    source*: WeakRef[Agent]
+    SlotConnectionState* = ref object
+      alive*: bool
+      source*: WeakRef[Agent]
 
-  EnvAgentProc* = proc(context: Agent, params: SigilParams,
-      env: SlotEnv) {.nimcall.}
+    EnvAgentProc* = proc(context: Agent, params: SigilParams,
+        env: SlotEnv) {.nimcall.}
 
-  AgentEndpoint* = SharedPtr[AgentDelivery]
-  AgentDelivery* = object
-    ## Stable identity shared by deliveries, never a strong cross-thread Agent ref.
-    lock*: Lock
-    alive*: Atomic[bool]
-    handles*: int # protected by lock
-    target*: WeakRef[Agent]
-    dispatch*: proc(
-      endpoint: AgentEndpoint, req: sink SigilRequest, slot: AgentProc
-    ): SigilResponse {.nimcall, gcsafe.}
-    dispatchSubscription*: proc(
-      endpoint: AgentEndpoint,
-      req: sink SigilRequest,
-      slot: AgentProc,
-      envSlot: EnvAgentProc,
-      env: SlotEnv,
-    ): SigilResponse {.nimcall, gcsafe.}
-    scheduler*: pointer
-    remote*: AgentEndpoint
-    owner*: AgentEndpoint
+    AgentEndpoint* = SharedPtr[AgentDelivery]
+    AgentDelivery* = object
+      ## Stable identity shared by deliveries, never a strong cross-thread Agent ref.
+      lock*: Lock
+      alive*: Atomic[bool]
+      handles*: int # protected by lock
+      target*: WeakRef[Agent]
+      dispatch*: proc(
+        endpoint: AgentEndpoint, req: sink SigilRequest, slot: AgentProc
+      ): SigilResponse {.nimcall, gcsafe.}
+      dispatchSubscription*: proc(
+        endpoint: AgentEndpoint,
+        req: sink SigilRequest,
+        slot: AgentProc,
+        envSlot: EnvAgentProc,
+        env: SlotEnv,
+      ): SigilResponse {.nimcall, gcsafe.}
+      scheduler*: pointer
+      remote*: AgentEndpoint
+      owner*: AgentEndpoint
 
-  Subscription* = object
-    tgt*: WeakRef[Agent]
-    endpoint*: AgentEndpoint
-    packedSlot*: AgentProc
-    directSlot*: LocalAgentProc
-    directSlotClone*: LocalAgentCloneProc
-    cloneMode*: CloneMode
-    when not sigilsSlotEnvDisabled:
-      envSlot*: EnvAgentProc
-      env*: SlotEnv
-      connectionState*: SlotConnectionState
+    Subscription* = object
+      tgt*: WeakRef[Agent]
+      endpoint*: AgentEndpoint
+      packedSlot*: AgentProc
+      directSlot*: LocalAgentProc
+      directSlotClone*: LocalAgentCloneProc
+      cloneMode*: CloneMode
+      when not sigilsSlotEnvDisabled:
+        envSlot*: EnvAgentProc
+        env*: SlotEnv
+        connectionState*: SlotConnectionState
 
-  AgentObj = object of RootObj
-    delivery*: AgentEndpoint
-    subcriptions*: seq[tuple[signal: SigilName, subscription: Subscription]]
-      ## agents listening to me
-    listening*: HashSet[WeakRef[Agent]] ## agents I'm listening to
-    when defined(sigilsDebug) or defined(debug) or defined(sigilsDebugPrint):
-      freedByThread*: int
-    when defined(sigilsDebug):
-      debugName*: string
+    AgentObj = object of RootObj
+      delivery*: AgentEndpoint
+      subcriptions*: seq[tuple[signal: SigilName, subscription: Subscription]]
+        ## agents listening to me
+      listening*: HashSet[WeakRef[Agent]] ## agents I'm listening to
+      when defined(sigilsDebug) or defined(debug) or defined(sigilsDebugPrint):
+        freedByThread*: int
+      when defined(sigilsDebug):
+        debugName*: string
 
-  Agent* = ref object of AgentObj
+    Agent* = ref object of AgentObj
 
-  AgentCloneDefect* = object of Defect
+    AgentCloneDefect* = object of Defect
 
-  AgentProcTy*[S] = AgentProc
-  LocalAgentProcTy*[S] = LocalAgentProc
+    AgentProcTy*[S] = AgentProc
+    LocalAgentProcTy*[S] = LocalAgentProc
 
-  Signal*[S] = AgentProcTy[S]
-  SignalTypes* = distinct object
-  LocalSignalTypes* = distinct object
+    Signal*[S] = AgentProcTy[S]
+    SignalTypes* = distinct object
+    LocalSignalTypes* = distinct object
 
 type SubscriptionEntry* = tuple[signal: SigilName, subscription: Subscription]
 

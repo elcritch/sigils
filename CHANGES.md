@@ -1,3 +1,10 @@
+## 0.43.1
+
+- The `binny` feature gives the shared agent hierarchy stable Nim type
+  identities across producer and consumer checkouts on Nim 2.4 and later.
+  Build both with the feature enabled when sharing agent subclasses across a
+  native library.
+
 ## 0.43.0
 
 - Require Thetos 0.17.3 or later and use its `SharedPtr` for agent endpoints,

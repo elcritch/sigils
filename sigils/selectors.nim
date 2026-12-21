@@ -10,6 +10,7 @@ import private/selectorcalls
 import selectorMethodStores
 import signals
 import slots
+import private/typeidentity
 
 export agents
 export options
@@ -18,140 +19,141 @@ export signals
 proc raiseNilReceiver() {.noinline, noreturn.} =
   raise newException(NilReceiverDefect, "Sigils dispatch received a nil receiver")
 
-type
-  Selector*[A, R] = object
-    ## A typed runtime method name.
-    name*: SigilName
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "selectors.nim", ["DynamicAgent"]):
+  type
+    Selector*[A, R] = object
+      ## A typed runtime method name.
+      name*: SigilName
 
-  ProtocolRequirement* = object
-    ## A selector requirement declared by a dynamic protocol.
-    selector*: SigilName
-    signature*: string
-    valueType*: string ## Property setter value type, independent of diagnostics.
-    required*: bool
+    ProtocolRequirement* = object
+      ## A selector requirement declared by a dynamic protocol.
+      selector*: SigilName
+      signature*: string
+      valueType*: string ## Property setter value type, independent of diagnostics.
+      required*: bool
 
-  ProtocolSignal* = object
-    ## A signal declared as part of a dynamic protocol's descriptive surface.
-    name*: SigilName
-    signature*: string
+    ProtocolSignal* = object
+      ## A signal declared as part of a dynamic protocol's descriptive surface.
+      name*: SigilName
+      signature*: string
 
-  ProtocolSlot* = object
-    ## A slot declared as part of a dynamic protocol's descriptive surface.
-    name*: SigilName
-    eventName*: SigilName
-    signature*: string
+    ProtocolSlot* = object
+      ## A slot declared as part of a dynamic protocol's descriptive surface.
+      name*: SigilName
+      eventName*: SigilName
+      signature*: string
 
-  SelectorMethod* = object
-    ## A selector paired with a dynamic implementation for batch installs.
-    selector*: SigilName
-    implementation*: DynamicMethod
+    SelectorMethod* = object
+      ## A selector paired with a dynamic implementation for batch installs.
+      selector*: SigilName
+      implementation*: DynamicMethod
 
-  ProtocolObserverProc* = proc(
-    source: Agent, observer: Agent
-  ) {.nimcall.}
+    ProtocolObserverProc* = proc(
+      source: Agent, observer: Agent
+    ) {.nimcall.}
 
-  ProtocolObserverBinding* = object
-    ## Runtime connector for protocol event observation installed on an object.
-    protocol*: SigilName
-    implementation*: SigilName
-    connect*: ProtocolObserverProc
-    disconnect*: ProtocolObserverProc
+    ProtocolObserverBinding* = object
+      ## Runtime connector for protocol event observation installed on an object.
+      protocol*: SigilName
+      implementation*: SigilName
+      connect*: ProtocolObserverProc
+      disconnect*: ProtocolObserverProc
 
-  SigilProtocol* = object
-    ## A named runtime contract made of selector requirements, signals, and slots.
-    name*: SigilName
-    requirements*: seq[ProtocolRequirement]
-    signals*: seq[ProtocolSignal]
-    slots*: seq[ProtocolSlot]
+    SigilProtocol* = object
+      ## A named runtime contract made of selector requirements, signals, and slots.
+      name*: SigilName
+      requirements*: seq[ProtocolRequirement]
+      signals*: seq[ProtocolSignal]
+      slots*: seq[ProtocolSlot]
 
-  ProtocolImplementation* = object
-    ## A protocol paired with dynamic methods implementing its selectors.
-    protocol*: SigilProtocol
-    methods*: seq[SelectorMethod]
-    observers*: seq[ProtocolObserverBinding]
+    ProtocolImplementation* = object
+      ## A protocol paired with dynamic methods implementing its selectors.
+      protocol*: SigilProtocol
+      methods*: seq[SelectorMethod]
+      observers*: seq[ProtocolObserverBinding]
 
-  SelectorDefaultArg = object
+    SelectorDefaultArg = object
 
-  ProtocolPropertyNilPolicy = enum
-    propertyNilUnchecked
-    propertyNilSafe
-    propertyNilCheck
+    ProtocolPropertyNilPolicy = enum
+      propertyNilUnchecked
+      propertyNilSafe
+      propertyNilCheck
 
-  ProtocolProperty = object
-    name: NimNode
-    valueType: NimNode
-    field: NimNode
-    nilPolicy: ProtocolPropertyNilPolicy
+    ProtocolProperty = object
+      name: NimNode
+      valueType: NimNode
+      field: NimNode
+      nilPolicy: ProtocolPropertyNilPolicy
 
-  SelectorScope = enum
-    selectorScopeNone
-    selectorScopeProtocol
+    SelectorScope = enum
+      selectorScopeNone
+      selectorScopeProtocol
 
-  ProtocolSetterStyle = enum
-    setterStylePrefixed
-    setterStyleNim
+    ProtocolSetterStyle = enum
+      setterStylePrefixed
+      setterStyleNim
 
-  UnhandledSelectorError* = object of CatchableError
-    ## Raised by required selector sends when no responder handles the selector.
+    UnhandledSelectorError* = object of CatchableError
+      ## Raised by required selector sends when no responder handles the selector.
 
-  ProtocolConformanceError* = object of CatchableError
-    ## Raised when explicitly adopting a protocol whose required selectors are missing.
+    ProtocolConformanceError* = object of CatchableError
+      ## Raised when explicitly adopting a protocol whose required selectors are missing.
 
-  Invocation* = object
-    ## Runtime call context passed through dynamic selector dispatch.
-    selector*: SigilName
-    params*: SigilParams
-    result*: SigilParams
-    handled*: bool
-    argsPtr: pointer
-    resultPtr: pointer
-    resultWritten: bool
+    Invocation* = object
+      ## Runtime call context passed through dynamic selector dispatch.
+      selector*: SigilName
+      params*: SigilParams
+      result*: SigilParams
+      handled*: bool
+      argsPtr: pointer
+      resultPtr: pointer
+      resultWritten: bool
 
-  ForwardingTarget* = proc(
-    self: DynamicAgent, selector: SigilName
-  ): DynamicAgent {.closure.}
+    ForwardingTarget* = proc(
+      self: DynamicAgent, selector: SigilName
+    ): DynamicAgent {.closure.}
 
-  ForwardInvocation* = proc(
-    self: DynamicAgent, invocation: var Invocation
-  ): bool {.closure.}
+    ForwardInvocation* = proc(
+      self: DynamicAgent, invocation: var Invocation
+    ): bool {.closure.}
 
-  ResolveMethod* = proc(
-    self: DynamicAgent, selector: SigilName
-  ): bool {.closure.}
+    ResolveMethod* = proc(
+      self: DynamicAgent, selector: SigilName
+    ): bool {.closure.}
 
-  DispatchFrame = object
-    selector: SigilName
-    index: int
+    DispatchFrame = object
+      selector: SigilName
+      index: int
 
-  DynamicAgent* = ref object of Agent
-    methods: SelectorMethodStore[DynamicMethod]
-    # Generated methods have no closure environment. Per-agent stacks own
-    # capturing methods so the runtime can still trace their environments.
-    protocolMethods: TrieMap[SigilName, ProtocolMethod]
-    dispatchFrames: seq[DispatchFrame]
-    nextResponder: WeakRef[DynamicAgent]
-    adoptedProtocols: seq[SigilName]
-    protocolObservers: seq[ProtocolObserverBinding]
-    forwardingTargetHandler: ForwardingTarget
-    forwardInvocationHandler: ForwardInvocation
-    resolveMethodHandler: ResolveMethod
+    DynamicAgent* = ref object of Agent
+      methods: SelectorMethodStore[DynamicMethod]
+      # Generated methods have no closure environment. Per-agent stacks own
+      # capturing methods so the runtime can still trace their environments.
+      protocolMethods: TrieMap[SigilName, ProtocolMethod]
+      dispatchFrames: seq[DispatchFrame]
+      nextResponder: WeakRef[DynamicAgent]
+      adoptedProtocols: seq[SigilName]
+      protocolObservers: seq[ProtocolObserverBinding]
+      forwardingTargetHandler: ForwardingTarget
+      forwardInvocationHandler: ForwardInvocation
+      resolveMethodHandler: ResolveMethod
 
-  DynamicMethod* = proc(
-    self: DynamicAgent, invocation: var Invocation
-  ) {.closure.}
+    DynamicMethod* = proc(
+      self: DynamicAgent, invocation: var Invocation
+    ) {.closure.}
 
-  ProtocolMethod = proc(
-    self: DynamicAgent, invocation: var Invocation
-  ) {.nimcall.}
+    ProtocolMethod = proc(
+      self: DynamicAgent, invocation: var Invocation
+    ) {.nimcall.}
 
-  AroundMethod* = proc(
-    self: DynamicAgent, invocation: var Invocation, next: DynamicMethod
-  ) {.closure.}
+    AroundMethod* = proc(
+      self: DynamicAgent, invocation: var Invocation, next: DynamicMethod
+    ) {.closure.}
 
-  SwizzleToken* = object
-    owner: WeakRef[DynamicAgent]
-    selector: SigilName
-    depth: int
+    SwizzleToken* = object
+      owner: WeakRef[DynamicAgent]
+      selector: SigilName
+      depth: int
 
 type
   ProtocolMethodMap = TrieMap[SigilName, ProtocolMethod]
