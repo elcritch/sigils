@@ -1,6 +1,5 @@
 import std/locks
 import std/options
-import threading/smartptrs
 import threading/channels
 import std/atomics
 

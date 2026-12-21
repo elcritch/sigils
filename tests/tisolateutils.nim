@@ -10,8 +10,7 @@ import sigils/weakrefs
 
 import std/private/syslocks
 
-import threading/smartptrs
-import threading/channels
+from thetos/sharedptr import nil
 
 type
   IsolationLeaf = ref object
@@ -267,28 +266,6 @@ method test*(obj: Foo) {.base.} =
 method test*(obj: BarImpl) =
   echo "barImpl: ", obj.repr
 
-proc newBarImpl*(): SharedPtr[BarImpl] =
-  var thr = BarImpl(id: 1234)
-  result = newSharedPtr(thr)
-
-var localFoo {.threadVar.}: SharedPtr[Foo]
-
-proc toFoo*[R: Foo](t: SharedPtr[R]): SharedPtr[Foo] =
-  cast[SharedPtr[Foo]](t)
-
-proc startLocalFoo*() =
-  echo "startLocalFoo"
-  if localFoo.isNil:
-    var st = newBarImpl()
-    localFoo = st.toFoo()
-  echo "startLocalThread: ", localFoo.repr
-
-proc getCurrentFoo*(): SharedPtr[Foo] =
-  echo "getCurrentFoo"
-  startLocalFoo()
-  assert not localFoo.isNil
-  return localFoo
-
 suite "isolate utils":
   when false:
     test "test foos":
@@ -327,10 +304,17 @@ suite "isolate utils":
 
     check bp[].testValue() == 101
 
-  test "isolateRuntime sharedPointer":
-    echo "test"
+  test "isolateRuntime retains a shared pointer to the same value":
+    proc isolateShared(value: SharedPtr[int]): Isolated[SharedPtr[int]] {.
+        raises: [].} =
+      isolateRuntime(value)
 
-    # let test = getCurrentFoo()
-    # echo "test: ", test
-    # check not test.isNil
-    # check test[].id == 1234
+    let original: sharedptr.SharedPtr[int] = newSharedPtr(12)
+    check original.isUniqueRef
+    block:
+      var isolated = isolateShared(original)
+      let recovered = isolated.extract()
+      check not original.isUniqueRef
+      recovered[] = 34
+      check original[] == 34
+    check original.isUniqueRef

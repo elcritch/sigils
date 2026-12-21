@@ -7,7 +7,7 @@ srcDir = "."
 requires "nim >= 2.2.12"
 requires "threading >= 0.2.1"
 requires "results >= 0.5.1"
-requires "gh:elcritch/thetos >= 0.10.1"
+requires "gh:elcritch/thetos >= 0.17.3"
 
 feature "sigNameAsStackString":
   requires "stack_strings"

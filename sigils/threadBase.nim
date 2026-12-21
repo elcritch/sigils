@@ -4,10 +4,10 @@ import std/options
 import std/locks
 import std/syncio
 import std/tables
-import threading/smartptrs
 import threading/channels
 import std/atomics
 
+import smartptrs
 import isolateutils
 import agents
 import actors

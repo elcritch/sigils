@@ -1,3 +1,9 @@
+## Unreleased
+
+- Require Thetos 0.17.3 or later and use its `SharedPtr` for agent endpoints,
+  mailboxes, and `isolateRuntime`. Callers that import `SharedPtr` from
+  `threading/smartptrs` can import it from `thetos/sharedptr` or `sigils`.
+
 ## 0.42.1
 
 - Add an experimental OpenSSL option for Chronos HTTP downloads. The
