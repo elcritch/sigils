@@ -1,8 +1,8 @@
 ## Shared FIFO storage for scheduler messages. Ordinary sends never wait for
 ## capacity; trySend provides an explicit bounded admission policy.
 import std/[deques, isolation, locks]
-import threading/smartptrs
-export smartptrs.isNil
+import thetos/sharedptr
+export sharedptr.isNil
 
 type
   MailboxData[T] = object

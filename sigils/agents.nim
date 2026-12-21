@@ -1,7 +1,7 @@
 import std/[hashes, options, sets, strformat, tables]
 import std/[atomics, isolation, locks]
 
-import threading/smartptrs
+import smartptrs
 import protocol
 import weakrefs
 import debugs

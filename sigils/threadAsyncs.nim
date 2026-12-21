@@ -1,7 +1,6 @@
 import std/sets
 import std/isolation
 import std/locks
-import threading/smartptrs
 import threading/channels
 import std/atomics
 

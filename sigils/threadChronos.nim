@@ -8,7 +8,7 @@ import std/[isolation, locks]
 from std/times import inMilliseconds
 
 import std/atomics
-import threading/[channels, smartptrs]
+import threading/channels
 import chronos
 import chronos/threadsync as chronosThreadSync except ThreadSignal
 
