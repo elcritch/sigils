@@ -1,4 +1,5 @@
-when defined(features.sigils.binny):
+# Older Nim compilers require source paths in setLineInfo to exist on disk.
+when defined(features.sigils.binny) and (NimMajor, NimMinor) >= (2, 4):
   from binny/native_dynlib/typeidentity import binnyNamedTypesDeclaredIn
   export binnyNamedTypesDeclaredIn
 else:
