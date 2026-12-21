@@ -1,4 +1,4 @@
-## Unreleased
+## 0.43.0
 
 - Require Thetos 0.17.3 or later and use its `SharedPtr` for agent endpoints,
   mailboxes, and `isolateRuntime`. Callers that import `SharedPtr` from
