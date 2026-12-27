@@ -1,4 +1,4 @@
-version = "0.43.1"
+version = "0.44.0"
 author = "Jaremy Creechley"
 description = "A slot and signals implementation for the Nim programming language"
 license = "MIT"
