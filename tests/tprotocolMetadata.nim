@@ -39,6 +39,13 @@ protocol MetadataSizing:
 protocol DefaultSizing of MetadataSizing:
   method titleLength(view: MetadataView): int = view.title.len
 
+protocol DoubleSizing of MetadataSizing:
+  method titleLength(view: MetadataView): int = 2 * view.title.len
+
+static:
+  doAssert DefaultSizing.init().protocol.requirements ==
+    DoubleSizing.init().protocol.requirements
+
 var runtimeContract = MetadataSizing
 protocol RuntimeSizing of runtimeContract:
   method titleLength(view: MetadataView): int = view.title.len
@@ -55,8 +62,12 @@ suite "compact protocol metadata":
     let second = DefaultSizing.init()
     check not second.methods[0].implementation.isNil
     check second.protocol.requirements[0].required
+    check DoubleSizing.init().protocol.requirements[0].required
+    check MetadataSizing.requirements[0].required
     let view = MetadataView(title: "sample").withProtocol(DefaultSizing)
     check view.titleLength() == 6
+    view.withProtocol(DoubleSizing)
+    check view.titleLength() == 12
 
   test "receiver factories return independent observer lists":
     var first = MetadataView.proto()
