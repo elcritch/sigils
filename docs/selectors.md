@@ -341,6 +341,11 @@ contract on their own agent types. For a receiver installed with `withProto`,
 the producer. Pass an agent or an opaque handle with a shared agent base so
 that the generated bindings can upcast it.
 
+For a client that only calls selectors, import `sigils/selectors` and the
+generated facade. The bindings import `sigils/selectors` for their declarations.
+Import `sigils/core` in clients that use `emit` or define slots with `{.slot.}`.
+This keeps the signal delivery and actor code out of selector-only clients.
+
 Use normal Nim exports to decide which protocol names a facade publishes. Each
 exported descriptor exposes its complete contract, including selectors and
 signals. Exclude the descriptor itself to keep that contract private. Inherited

@@ -1,5 +1,5 @@
 ## Import the same API directly or via Binny's generated bindings.
-import sigils/[core, selectors]
+import sigils/selectors
 when defined(protocolBindings):
   import generated_controls
 else:

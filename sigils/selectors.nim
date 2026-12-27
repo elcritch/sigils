@@ -212,7 +212,7 @@ proc protocolFactory(receiver: NimNode, name: string,
   result = quote do:
     var `cache` {.global.}: CachedProtocol
     proc `factory`(_: typedesc[`receiver`]): ProtocolImplementation {.
-        protocolCache: `cache`.} =
+        protocolCache: `cache`, inline.} =
       `implementation`
   if not contract.isNil:
     result[^1].pragma.add nnkExprColonExpr.newTree(
@@ -1313,6 +1313,65 @@ when sigilsClosuresEnabled:
 
         `dynMethod`
 
+proc methodReceiver[T](obj: DynamicAgent): T {.noinline.} =
+  # Emit one checked conversion per receiver type. Keep a strong reference
+  # for the whole call in case the method drops the last external owner.
+  when not sigilsNilReceiverNoop:
+    if obj.isNil:
+      raiseNilReceiver()
+  result = T(obj)
+
+proc selectorMethodDefs(item, dynProc: NimNode, name: string,
+    factory = false): seq[NimNode] =
+  # Standalone selectors and protocol bindings use the same invocation adapter.
+  let
+    params = item[3]
+    implProc = genSym(nskProc, name & "Impl")
+    body = item[6].copyNimTree()
+    receiverName = params[1][0].copyNimTree()
+    receiverType = params[1][1].copyNimTree()
+    argsType = selectorArgsType(params, 2)
+    argsIdent = genSym(nskLet, "args")
+    dynSelf = genSym(nskParam, "self")
+    invocation = genSym(nskParam, "invocation")
+    call = newCall(implProc, receiverName)
+    dispatchBody = newStmtList()
+
+  let implDef = quote do:
+    proc `implProc`() =
+      `body`
+  implDef[3] = params.copyNimTree()
+  # Inline helpers for generated factories only. A local implementation may
+  # need the closure calling convention to capture its surrounding variables.
+  if factory:
+    implDef.addPragma(ident"inline")
+
+  if argsType.kind != nnkTupleTy or argsType.len != 0:
+    for arg in selectorCallArgs(params, 2, argsIdent):
+      call.add arg
+    dispatchBody.add quote do:
+      var packedArgs: `argsType`
+      let `argsIdent` {.cursor.} = borrowInvocationArgs(packedArgs, `invocation`)
+
+  if params[0].kind == nnkEmpty or
+      (params[0].kind == nnkTupleTy and params[0].len == 0):
+    dispatchBody.add quote do:
+      `call`
+      `invocation`.setResult(())
+  else:
+    dispatchBody.add quote do:
+      `invocation`.setResult(`call`)
+
+  let dynDef = quote do:
+    proc `dynProc`(`dynSelf`: DynamicAgent, `invocation`: var Invocation) =
+      let `receiverName` = methodReceiver[`receiverType`](`dynSelf`)
+      when sigilsNilReceiverNoop:
+        if `receiverName`.isNil:
+          return
+      `dispatchBody`
+
+  result = @[implDef, dynDef]
+
 proc selectorImplNode(p: NimNode, runtimeSelectorName = ""): NimNode =
   if p.kind != nnkMethodDef:
     error("selector pragma can only be used on a method", p)
@@ -1397,60 +1456,8 @@ proc selectorImplNode(p: NimNode, runtimeSelectorName = ""): NimNode =
     if params[1].kind != nnkIdentDefs or params[1].len != 3:
       error("selector method receiver must be a single named parameter", params[1])
 
-    let
-      dynProc = p[0].copyNimTree()
-      implProc = genSym(nskProc, selectorSymbolName & "Impl")
-      implParams = params.copyNimTree()
-      body = p[6].copyNimTree()
-      receiverName = params[1][0].copyNimTree()
-      receiverType = params[1][1].copyNimTree()
-      argsType = selectorArgsType(params, 2)
-      argsIdent = genSym(nskLet, "args")
-      dynSelf = genSym(nskParam, "self")
-      invocation = genSym(nskParam, "invocation")
-      call = nnkCall.newTree(implProc)
-
-    call.add(receiverName)
-    for arg in selectorCallArgs(params, 2, argsIdent):
-      call.add arg
-
-    let implDef = quote do:
-      proc `implProc`() =
-        `body`
-    implDef[3] = implParams
-
-    let dispatchBody =
-      if argsType.kind == nnkTupleTy and argsType.len == 0:
-        if retType.kind == nnkTupleTy and retType.len == 0:
-          quote do:
-            `implProc`(`receiverName`)
-            `invocation`.setResult(())
-        else:
-          quote do:
-            `invocation`.setResult(`implProc`(`receiverName`))
-      elif retType.kind == nnkTupleTy and retType.len == 0:
-        quote do:
-          var packedArgs: `argsType`
-          let `argsIdent` {.cursor.} = borrowInvocationArgs(packedArgs, `invocation`)
-          `call`
-          `invocation`.setResult(())
-      else:
-        quote do:
-          var packedArgs: `argsType`
-          let `argsIdent` {.cursor.} = borrowInvocationArgs(packedArgs, `invocation`)
-          `invocation`.setResult(`call`)
-
-    result = newStmtList()
-    result.add implDef
-    result.add quote do:
-      proc `dynProc`(`dynSelf`: DynamicAgent, `invocation`: var Invocation) =
-        if `dynSelf` == nil:
-          when sigilsNilReceiverNoop:
-            return
-          else:
-            raiseNilReceiver()
-        let `receiverName` = `receiverType`(`dynSelf`)
-        `dispatchBody`
+    result = newStmtList(selectorMethodDefs(p, p[0].copyNimTree(),
+        selectorSymbolName))
 
 macro selectorImpl(p: untyped): untyped =
   selectorImplNode(p)
@@ -1478,8 +1485,9 @@ macro property*(spec: untyped): untyped =
   for item in propertyMethods(spec[1], valueType):
     result.add selectorImplNode(item)
 
-proc implementMethodBinding(item: NimNode): tuple[defs: seq[NimNode],
-    binding: NimNode] =
+proc implementMethodBinding(
+    item: NimNode, factory: bool
+): tuple[defs: seq[NimNode], binding: NimNode] =
   if item.kind != nnkMethodDef:
     error("protocol implementations must contain method declarations", item)
   if item[6].kind == nnkEmpty:
@@ -1493,66 +1501,10 @@ proc implementMethodBinding(item: NimNode): tuple[defs: seq[NimNode],
         params[1])
 
   let
-    selectorName = ident(selectorIdentName(item[0]))
-    implProc = genSym(nskProc, selectorIdentName(item[0]) & "Impl")
-    dynProc = genSym(nskProc, selectorIdentName(item[0]) & "Dynamic")
-    implParams = params.copyNimTree()
-    retType =
-      if params[0].kind == nnkEmpty:
-        nnkTupleTy.newTree()
-      else:
-        params[0].copyNimTree()
-    body = item[6].copyNimTree()
-    receiverName = params[1][0].copyNimTree()
-    receiverType = params[1][1].copyNimTree()
-    argsType = selectorArgsType(params, 2)
-    argsIdent = genSym(nskLet, "args")
-    dynSelf = genSym(nskParam, "self")
-    invocation = genSym(nskParam, "invocation")
-    call = nnkCall.newTree(implProc)
-
-  call.add receiverName
-  for arg in selectorCallArgs(params, 2, argsIdent):
-    call.add arg
-
-  let implDef = quote do:
-    proc `implProc`() =
-      `body`
-  implDef[3] = implParams
-
-  let dispatchBody =
-    if argsType.kind == nnkTupleTy and argsType.len == 0:
-      if retType.kind == nnkTupleTy and retType.len == 0:
-        quote do:
-          `implProc`(`receiverName`)
-          `invocation`.setResult(())
-      else:
-        quote do:
-          `invocation`.setResult(`implProc`(`receiverName`))
-    elif retType.kind == nnkTupleTy and retType.len == 0:
-      quote do:
-        var packedArgs: `argsType`
-        let `argsIdent` {.cursor.} = borrowInvocationArgs(packedArgs, `invocation`)
-        `call`
-        `invocation`.setResult(())
-    else:
-      quote do:
-        var packedArgs: `argsType`
-        let `argsIdent` {.cursor.} = borrowInvocationArgs(packedArgs, `invocation`)
-        `invocation`.setResult(`call`)
-
-  let dynDef = quote do:
-    proc `dynProc`(`dynSelf`: DynamicAgent, `invocation`: var Invocation) =
-      if `dynSelf` == nil:
-        when sigilsNilReceiverNoop:
-          return
-        else:
-          raiseNilReceiver()
-      let `receiverName` = `receiverType`(`dynSelf`)
-      `dispatchBody`
-
-  result.defs = @[implDef, dynDef]
-  result.binding = newCall(bindSym"bindSelectorMethod", selectorName, dynProc)
+    name = selectorIdentName(item[0])
+    dynProc = genSym(nskProc, name & "Dynamic")
+  result.defs = selectorMethodDefs(item, dynProc, name, factory)
+  result.binding = newCall(bindSym"bindSelectorMethod", ident(name), dynProc)
 
 proc implementBlock(
     protocol: NimNode,
@@ -1562,6 +1514,7 @@ proc implementBlock(
     propertyReceiver: NimNode = nil,
     setterStyle = setterStylePrefixed,
     observers: NimNode = nil,
+    factory = false,
 ): NimNode =
   var
     defs: seq[NimNode]
@@ -1583,11 +1536,11 @@ proc implementBlock(
             )
           for propertyMethod in propertyImplementationMethods(
               property.prop, propertyReceiver, setterStyle):
-            let binding = implementMethodBinding(propertyMethod)
+            let binding = implementMethodBinding(propertyMethod, factory)
             defs.add binding.defs
             bindings.add binding.binding
       else:
-        let binding = implementMethodBinding(item)
+        let binding = implementMethodBinding(item, factory)
         defs.add binding.defs
         bindings.add binding.binding
 
@@ -1615,7 +1568,17 @@ proc implementBlock(
   let stmts = newStmtList()
   for item in defs:
     stmts.add item
-  stmts.add value
+  if factory:
+    # Share immutable method and observer tables. Runtime contracts still get
+    # a fresh snapshot, and standalone implement blocks may capture locals.
+    stmts.add quote do:
+      when compiles(static(`value`)):
+        const impl = `value`
+        impl
+      else:
+        `value`
+  else:
+    stmts.add value
 
   result = nnkBlockStmt.newTree(newEmptyNode(), stmts)
 
@@ -1771,6 +1734,7 @@ proc implementVariant(
     propertyReceiver = receiver,
     setterStyle = setterStyle,
     observers = observerBindings,
+    factory = true,
   )
   let factory = protocolFactory(variantTypeUse, "init", implementation, protocol)
 
@@ -1882,43 +1846,28 @@ proc protocolSignalSlotCheck(
       else:
         {.error: `missingMessage`.}
 
+template observeSignal(sourceType: typedesc,
+    source, observer, signal, slot, action: untyped) =
+  block:
+    when typeof(source) is sourceType:
+      let sender = source
+    else:
+      let sender = sourceType(source)
+    if not sender.isNil:
+      when compiles(action(sender, signal, observer, slot)):
+        action(sender, signal, observer, slot)
+
 proc protocolObserverStatement(
     eventName: string,
-    sourceType: NimNode,
-    source: NimNode,
-    observer: NimNode,
-    slotName = "",
+    sourceType, source, observer: NimNode,
+    slotName: NimNode = nil,
     disconnect = false,
 ): NimNode =
   let
-    actionName =
-      if disconnect:
-        "disconnect"
-      else:
-        "connect"
-    sourceName = source.repr
-    sourceTypeName = sourceType.repr
-    observerName = observer.repr
-    signalSourceName = "sigilsProtocolSignalSource"
-    resolvedSlotName =
-      if slotName.len == 0:
-        eventName
-      else:
-        slotName
-    call = actionName & "(" & signalSourceName & ", " & eventName & ", " &
-      observerName & ", " & resolvedSlotName & ")"
-
-  result = parseStmt(
-    "block:\n" &
-      "  when typeof(" & sourceName & ") is " & sourceTypeName & ":\n" &
-      "    let " & signalSourceName & " = " & sourceName & "\n" &
-      "  else:\n" &
-      "    let " & signalSourceName & " = " & sourceTypeName & "(" &
-    sourceName & ")\n" &
-      "  if not " & signalSourceName & ".isNil:\n" &
-      "    when compiles(" & call & "):\n" &
-      "      " & call & "\n"
-  )
+    signal = ident(eventName)
+    slot = if slotName.isNil: signal else: slotName
+    action = if disconnect: ident"disconnect" else: ident"connect"
+  newCall(bindSym"observeSignal", sourceType, source, observer, signal, slot, action)
 
 const sigilsPreserveProtocolSignatures * {.booldefine.} = false
   ## Opt into legacy declaration text for protocol introspection. Property value
@@ -1933,9 +1882,8 @@ proc protocolSignature(item: NimNode): NimNode =
   else:
     result = newLit("")
 
-proc propertyValueTypeName(item: NimNode): NimNode =
+proc propertyValueTypeName(item: NimNode, name: string): NimNode =
   let params = item[3]
-  let name = selectorIdentName(item[0])
   if params.len == 2 and params[1].kind == nnkIdentDefs and
       params[1].len == 3 and params[1][0].eqIdent("value") and
       (name.endsWith("=") or (name.len > 3 and name.startsWith("set") and
@@ -1969,7 +1917,7 @@ proc addProtocolRequirement(
       if firstArg == 1: item
       else: protocolMemberDeclaration(item, removeReceiver = true)
     signature = protocolSignature(requirementMethod)
-    valueType = propertyValueTypeName(requirementMethod)
+    valueType = propertyValueTypeName(requirementMethod, selectorName)
   selectorDecls.add selectorImplNode(requirementMethod, runtimeSelectorName)
   reqs.add quote do:
     ProtocolRequirement(selector: toSigilName(`runtimeSelectorName`),
@@ -2151,8 +2099,10 @@ when defined(features.sigils.binny) and defined(binnyNativeDynlibProducer):
       options.add nnkExprColonExpr.newTree(ident"setterStyle", ident"nim")
     if options.len > 0:
       clientName = nnkPragmaExpr.newTree(clientName, options)
+    # Protocol declarations only need selectors. Clients that emit signals
+    # import core themselves, along with its actor and mailbox support.
     let imports = quote do:
-      import sigils/[core, selectors]
+      import sigils/selectors
     let declaration =
       if receiverBound: ident"nativeReceiverProtocol"
       else: ident"protocol"
@@ -2468,7 +2418,7 @@ proc protocolDeclaration(
             signal.sourceType,
             observerSource,
             observerForConnect,
-            slotName = observerSlot.repr,
+            slotName = observerSlot,
       )
     ),
       )
@@ -2482,7 +2432,7 @@ proc protocolDeclaration(
             signal.sourceType,
             observerSource,
             observerForConnect,
-            slotName = observerSlot.repr,
+            slotName = observerSlot,
             disconnect = true,
       )
     ),
@@ -2695,7 +2645,7 @@ proc implementProtocolForReceiver(
     implementation = implementBlock(protocol, split.body,
         allowProperties = true, propertyReceiver = receiver,
         setterStyle = setterStyle,
-        observers = observerBindings)
+        observers = observerBindings, factory = true)
     receiverType = receiver.copyNimTree()
     factory = protocolFactory(receiverType, "proto", implementation)
 
@@ -3266,17 +3216,24 @@ proc dispatchLocal*(obj: DynamicAgent, invocation: var Invocation): bool =
   if not obj.forwardInvocationHandler.isNil:
     return obj.forwardInvocationHandler(obj, invocation)
 
+template performImpl(obj, selector, args, value, dispatchCall: untyped): bool =
+  # Keep the typed dispatch in the calling proc so send needs one adapter.
+  block:
+    var localArgs = ensureMove args
+    var invocation {.noinit.} = initLocalInvocation(selector.name,
+        addr localArgs, addr value)
+    let handled = dispatchCall(obj, invocation)
+    if handled and not invocation.resultWritten:
+      rpcUnpack(value, invocation.result)
+    handled
+
 proc perform*[A, R](
     obj: DynamicAgent,
     selector: Selector[A, R],
     args: sink A,
     value: var R,
 ): bool =
-  var localArgs = ensureMove args
-  var invocation {.noinit.} = initLocalInvocation(selector.name, addr localArgs, addr value)
-  result = obj.dispatch(invocation)
-  if result and not invocation.resultWritten:
-    rpcUnpack(value, invocation.result)
+  performImpl(obj, selector, args, value, dispatch)
 
 proc performLocal*[A, R](
     obj: DynamicAgent,
@@ -3284,11 +3241,7 @@ proc performLocal*[A, R](
     args: sink A,
     value: var R,
 ): bool =
-  var localArgs = ensureMove args
-  var invocation {.noinit.} = initLocalInvocation(selector.name, addr localArgs, addr value)
-  result = obj.dispatchLocal(invocation)
-  if result and not invocation.resultWritten:
-    rpcUnpack(value, invocation.result)
+  performImpl(obj, selector, args, value, dispatchLocal)
 
 proc dispatchNextLocal*(obj: DynamicAgent, invocation: var Invocation): bool =
   ## Try lower local implementations for an invocation without walking responders.
@@ -3319,11 +3272,7 @@ proc performNext*[A, R](
     value: var R,
 ): bool =
   ## Perform the next lower local implementation for a selector.
-  var localArgs = ensureMove args
-  var invocation {.noinit.} = initLocalInvocation(selector.name, addr localArgs, addr value)
-  result = obj.dispatchNextLocal(invocation)
-  if result and not invocation.resultWritten:
-    rpcUnpack(value, invocation.result)
+  performImpl(obj, selector, args, value, dispatchNextLocal)
 
 proc perform*[A, R](
     obj: DynamicAgent, selector: Selector[A, R], args: sink A
@@ -3422,7 +3371,7 @@ proc raiseUnhandledSelector(selector: SigilName) {.noinline, noreturn.} =
 proc send*[A, R](
     obj: DynamicAgent, selector: Selector[A, R], args: sink A
 ): R =
-  if not obj.perform(selector, ensureMove args, result):
+  if not performImpl(obj, selector, args, result, dispatch):
     raiseUnhandledSelector(selector.name)
 
 proc toDynamicMethod*[T: DynamicAgent, A, R](
@@ -3780,12 +3729,12 @@ proc clearProtocolOverride*[P](implementation: typedesc[P]) =
   resetProtocolOverride(P.init())
 
 proc withProtocol*[T: DynamicAgent, P](obj: T, _: typedesc[
-    P]): T {.discardable.} =
+    P]): T {.discardable, inline.} =
   ## Replace methods from a named protocol implementation and return the object.
   ## Use the registered override for that variant, if present.
   result = withProtocolFactory(obj, P.init())
 
-proc withProto*[T: DynamicAgent](obj: T): T {.discardable.} =
+proc withProto*[T: DynamicAgent](obj: T): T {.discardable, inline.} =
   ## Replace methods with the default protocol implementation and return the object.
   result = withProtocolFactory(obj, T.proto())
 

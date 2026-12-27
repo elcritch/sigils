@@ -14,7 +14,22 @@ proc setValue(self: Receiver, value: int) {.slot.} =
 proc addValue(self: Receiver, value: int): int =
   self.value + value
 
+protocol ReceiverProtocol from Receiver:
+  method readValue(self: Receiver): int = self.value
+
 suite "nil receivers":
+  test "generated protocol methods check the receiver before dispatch":
+    let binding = Receiver.proto().methods[0]
+    var invocation = initInvocation(binding.selector, ())
+    when sigilsNilReceiverNoop:
+      binding.implementation(nil, invocation)
+      check not invocation.handled
+    else:
+      expect NilReceiverDefect:
+        binding.implementation(nil, invocation)
+    expect ObjectConversionDefect:
+      binding.implementation(DynamicAgent(), invocation)
+
   test "slot dispatch to a nil receiver":
     let slot = Receiver.setValue()
     when sigilsNilReceiverNoop:
