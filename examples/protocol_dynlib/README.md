@@ -23,8 +23,9 @@ repository root.
 atlas --feature=binny install
 ```
 
-Use Nim 2.4.2 with `nifler` and `nifmake`. From this directory, run the task
-with the installed Binny checkout or point `BINNY_PATH` at another checkout.
+Use Nim 2.4.4 or later with `nifler` and `nifmake`, and Binny 0.15.1 or
+later. From this directory, run the task with the installed Binny checkout
+or point `BINNY_PATH` at another checkout.
 
 ```sh
 BINNY_PATH="$(cd ../../deps/binny && pwd)"

@@ -14,7 +14,32 @@ protocol MetadataSlots from MetadataView:
     # This implementation must never be embedded in protocol signatures.
     view.title = value & "PRIVATE_BODY_MARKER"
 
+protocol MetadataContract:
+  includes MetadataProperties, MetadataSlots
+  method rowHeight*(row: int): float32 {.optional.}
+  proc titleChanged*(view: MetadataView, value: string) {.signal.}
+
+static:
+  doAssert MetadataContract.requirements.len == 5
+  doAssert MetadataContract.requirements[1].selector == toSigilName(
+      "MetadataProperties.title=")
+  doAssert MetadataContract.requirements[1].valueType == "string"
+  doAssert not MetadataContract.requirements[^1].required
+  doAssert MetadataContract.signals[0].name == toSigilName("titleChanged")
+  doAssert MetadataContract.slots[0].name == toSigilName("updateTitle")
+
+var runtimeParent = MetadataProperties
+protocol MetadataSnapshot:
+  includes runtimeParent
+  method columnCount*(): int
+
 suite "compact protocol metadata":
+  test "includes takes a snapshot of a runtime parent":
+    runtimeParent = MetadataSlots
+    check MetadataSnapshot.requirements.len == 5
+    check MetadataSnapshot.slots.len == 0
+    check MetadataSnapshot.hasRequirement(columnCount)
+
   test "property value types survive disabled signatures":
     check MetadataProperties.requirement(toSigilName(
         "MetadataProperties.title=")).get.valueType == "string"

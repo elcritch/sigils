@@ -1,0 +1,10 @@
+{
+  "bindingModules": {"generated_controls": ["controls.nim"]},
+  "includeProcs": [
+    {"source": "controls.nim", "name": "newControl"},
+    {"source": "controls.nim", "name": "controlCount"}
+  ],
+  "typeImports": [
+    {"name": "DynamicAgent", "module": "sigils/selectors", "subclassable": true}
+  ]
+}

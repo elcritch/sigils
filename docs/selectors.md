@@ -160,7 +160,13 @@ protocol StrictTextFieldDelegate:
   method selectionRange(): string
 ```
 
-They also support property declarations. A property creates getter and setter selectors; it does not create storage by itself.
+Sigils builds the protocol descriptor at compile time when all included
+protocols are constants. You can inspect its requirements, signals and slots
+in a `static` block. If an included protocol is a runtime value, the
+descriptor takes a snapshot when the declaration runs.
+
+Protocols also support property declarations. A property creates getter and
+setter selectors. It provides no storage by itself.
 
 ```nim
 protocol TitledView:

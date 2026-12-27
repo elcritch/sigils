@@ -1,3 +1,13 @@
+## Unreleased
+
+- Reduce compile time and generated code for large protocol APIs. Sigils
+  builds static protocol descriptors at compile time and instantiates selector
+  sends and captures on demand. Protocols with runtime parents still take a
+  snapshot at initialization.
+- Require Binny 0.15.1 or later for the optional `binny` feature. Add a
+  [protocol benchmark](benchmarks/README.md#protocol-compilation) for both
+  native bindings and ordinary Nim imports.
+
 ## 0.43.1
 
 - The `binny` feature gives the shared agent hierarchy stable Nim type

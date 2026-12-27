@@ -34,6 +34,12 @@ protocol ItemProtocol from Item:
       suffix: string = ")"): string =
     prefix & self.name & suffix
 
+  method scaledWidth(self: Item, scale: float32): float32 =
+    self.name.len.float32 * scale
+
+  method paddedWidth(self: Item, left, right: int16): int =
+    self.name.len + int(left) + int(right)
+
 protocol OptionalItemProtocol:
   method optionalLabel(): string {.optional.}
 
@@ -355,6 +361,15 @@ suite "higher-order local messages":
     check second.name == "updated"
     check not compiles(items.collectSend(wrapName(1)))
     check not compiles(items.selectSend(wrapName()))
+
+  test "direct and captured selectors convert literals to the declared types":
+    let item = Item(name: "abc").withProto()
+    check item.scaledWidth(2) == 6'f32
+    check [item].collectSend(scaledWidth(2)) == @[Opt.some(6'f32)]
+    check item.paddedWidth(1, 2) == 6
+    check [item].collectSend(paddedWidth(1, 2)) == @[Opt.some(6)]
+    check not compiles(item.scaledWidth("2"))
+    check not compiles([item].collectSend(scaledWidth("2")))
 
   test "call syntax supports module-qualified selectors":
     let view = fixture.PublicView(caption: "Caption").withProto()

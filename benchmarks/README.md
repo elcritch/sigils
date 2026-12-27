@@ -1,5 +1,86 @@
 # Benchmarks
 
+## Protocol compilation
+
+[controls.nim](protocols/controls.nim) models Merenda's NimKit API without
+requiring Merenda. Its 24 control families declare 144 protocols with 816
+selectors (including 96 properties), 144 lifecycle signals and 96 named
+implementations. Each family installs 17 methods. The
+[client](protocols/client.nim) uses a few statically named selectors and
+looks up a scoped tag on every family. Both builds check the same metadata,
+optional methods and dispatch results and print `families=24 checksum=276`.
+
+Run the following from the repository root in an Atlas workspace. Each build
+uses an empty cache so the C byte count excludes files from previous runs.
+
+```sh
+measureProtocols() (
+  set -e
+  program=$1
+  shift
+  out=$(mktemp -d)
+  trap 'rm -rf "$out"' EXIT
+  time nim c -f --mm:arc --threads:on --mangle:nim -d:useMalloc -d:release \
+    --debugger:off --path:. --nimcache:"$out/cache" --out:"$out/client" \
+    "$@" "benchmarks/protocols/$program.nim"
+  "$out/client"
+  wc -c "$out"/cache/*.c | tail -1
+  case "$(uname)" in
+    Darwin) size -m "$out/client" | grep 'Section __text:' ;;
+    Linux)  size -A "$out/client" | grep '^\.text ' ;;
+  esac
+)
+
+# Ordinary Nim, including the control implementations
+atlas install
+measureProtocols client -u:features.sigils.binny -u:feature.sigils.binny
+
+# Binny producer and bindings, then just the client
+atlas --feature=binny install
+nim --path:deps/binny e benchmarks/protocols/build.nims
+measureProtocols client -d:protocolBindings --path:.nimcache/protocols
+```
+
+The native build requires Binny 0.15.1 or later and Nim 2.4.4 or later
+with its compiler sources, `nifler` and `nifmake`. Keep the same Sigils
+path and compiler for the producer and client. To vary the workload, pass
+`-d:protocolGroups=N` to the ordinary build and to `nim` before `e` when
+generating the bindings. The client reads the family count from the library.
+
+### Measurements for 24 families
+
+The table compares Sigils at `7a94516` with the protocol changes on an
+Apple M3 Pro running macOS with Nim 2.4.4 and Binny 0.15.1. Times are
+median wall times for ten forced rebuilds after three warmups per version
+using Hyperfine. Both Binny client runs used identical generated bindings.
+Producer time is excluded from the client measurement.
+
+| Build | Compile and link | Generated C bytes | Machine code bytes (`__text`) |
+| --- | ---: | ---: | ---: |
+| Binny client | 3.218 → 2.390 s | 3,302,629 → 1,530,220 | 221,244 → 73,320 |
+| Ordinary Nim | 4.378 → 3.671 s | 5,607,682 → 4,325,541 | 425,832 → 262,872 |
+| Binny library | — | 5,961,502 → 4,502,499 | 418,828 → 256,368 |
+
+The library C total counts only the objects in the `link` list of
+`.nimcache/protocols/c/producer/native_backend.json`. This excludes Binny's
+first pass.
+
+### Protocol calls
+
+[calls.nim](protocols/calls.nim) times two million calls per operation
+after installing the methods on a control. It checks each result outside
+the timed loop. The `collect` measurement includes capturing the selector
+call, taking a snapshot of one receiver and allocating the replies.
+
+```sh
+measureProtocols calls -u:features.sigils.binny -u:feature.sigils.binny
+measureProtocols calls -d:protocolBindings --path:.nimcache/protocols
+```
+
+Use `-d:callIterations=N` to change the loop length. When comparing
+revisions, build each native client against its own producer. Alternate
+the two executables and compare median nanoseconds per call.
+
 ## Dispatch specialization
 
 `dispatchScaling.nim` generates and calls distinct selector methods, signal/slot
