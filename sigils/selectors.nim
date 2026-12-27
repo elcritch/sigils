@@ -577,6 +577,22 @@ proc initProtocolImplementation*(
     observers: @observers,
   )
 
+type ProtocolTables = object
+  methods: seq[SelectorMethod]
+  observers: seq[ProtocolObserverBinding]
+
+proc protocolTables(methods: openArray[SelectorMethod],
+    observers: openArray[ProtocolObserverBinding]): ProtocolTables =
+  ProtocolTables(methods: @methods, observers: @observers)
+
+proc withProtocolDescriptor(tables: ProtocolTables,
+    protocol: SigilProtocol): ProtocolImplementation {.noinline.} =
+  ProtocolImplementation(
+    protocol: protocol,
+    methods: tables.methods,
+    observers: tables.observers,
+  )
+
 proc protocolObserver*(
     protocol: SigilProtocol,
     implementation: SigilProtocol,
@@ -1569,12 +1585,13 @@ proc implementBlock(
   for item in defs:
     stmts.add item
   if factory:
-    # Share immutable method and observer tables. Runtime contracts still get
-    # a fresh snapshot, and standalone implement blocks may capture locals.
+    # Keep the descriptor out of the constant tables so every variant can
+    # refer to the same requirements instead of embedding its own copy.
+    let tables = newCall(bindSym"protocolTables", methods, observerBindings)
     stmts.add quote do:
-      when compiles(static(`value`)):
-        const impl = `value`
-        impl
+      when compiles(static(`tables`)):
+        const bindings = `tables`
+        withProtocolDescriptor(bindings, `protocol`)
       else:
         `value`
   else:
