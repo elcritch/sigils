@@ -1,4 +1,4 @@
-import sigils/[binny, core, selectors]
+import sigils/[actors, binny, core, selectors]
 from ./counterparts import resetRequested
 import ./counterprotocol
 from ./alternate import nil
@@ -32,6 +32,9 @@ proc newCounterSettings*(): Counter =
 
 proc newTextCounter*(): TextCounter =
   TextCounter()
+
+proc newSignalSource*(): Agent =
+  AgentActor()
 
 proc requestReset*(source: DynamicAgent) =
   emit source.resetRequested()

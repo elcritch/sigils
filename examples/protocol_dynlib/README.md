@@ -33,8 +33,14 @@ export BINNY_PATH
 nim --path:"$BINNY_PATH" testDynlib
 ```
 
-The task builds the library and runs a separate consumer. It checks the shared
-contract's identity in both facades, private contracts, a receiver-bound
-property, signal delivery, and installation of the named implementation. It
-also connects and disconnects a producer-owned slot on an opaque receiver.
+The task builds the library and compiles the consumer against a copy of the
+Sigils sources in `build/consumerDeps`. It checks that an `AgentActor` returned
+as `Agent` passes the consumer's type check and initializes on the first
+signal. Build both sides with the `binny` feature to share these types across
+installations.
+
+The consumer checks the shared contract's identity in both facades, private
+contracts, a receiver-bound property, signal delivery, and installation of the
+named implementation. It also connects and disconnects a producer-owned
+slot on an opaque receiver.
 Both builds use ARC and `-d:useMalloc`.

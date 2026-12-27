@@ -3,6 +3,7 @@ import threading/channels
 import mailboxes
 
 import agents
+import private/typeidentity
 export mailboxes
 
 type
@@ -51,11 +52,13 @@ proc prepareDelivery*(msg: var ThreadSignal) =
   if msg.kind == Call and msg.endpoint.isNil and not msg.tgt.isNil:
     msg.endpoint = msg.tgt[].endpoint()
 
-type
-  AgentActor* = ref object of Agent
-    inbox*: SigilChan
-    lock*: Lock
-    ready*: bool
+# Signal delivery checks `of AgentActor` even for actors returned as Agent.
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "actors.nim", ["AgentActor"]):
+  type
+    AgentActor* = ref object of Agent
+      inbox*: SigilChan
+      lock*: Lock
+      ready*: bool
 
 proc `=destroy`*(actor: var typeof(AgentActor()[])) =
   `=destroy`(toAgentObj(cast[AgentActor](addr actor)))
