@@ -1,3 +1,10 @@
+## 0.44.1
+
+- Share protocol descriptors across generated implementation factories. Each
+  factory keeps its own static method and observer tables while referring to the
+  original descriptor. This removes repeated requirement arrays in libraries
+  with several implementations of the same protocol.
+
 ## 0.44.0
 
 - Reduce compile time and generated code for large protocol APIs. Sigils
