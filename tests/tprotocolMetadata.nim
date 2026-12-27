@@ -14,7 +14,73 @@ protocol MetadataSlots from MetadataView:
     # This implementation must never be embedded in protocol signatures.
     view.title = value & "PRIVATE_BODY_MARKER"
 
+protocol MetadataContract:
+  includes MetadataProperties, MetadataSlots
+  method rowHeight*(row: int): float32 {.optional.}
+  proc titleChanged*(view: MetadataView, value: string) {.signal.}
+
+static:
+  doAssert MetadataContract.requirements.len == 5
+  doAssert MetadataContract.requirements[1].selector == toSigilName(
+      "MetadataProperties.title=")
+  doAssert MetadataContract.requirements[1].valueType == "string"
+  doAssert not MetadataContract.requirements[^1].required
+  doAssert MetadataContract.signals[0].name == toSigilName("titleChanged")
+  doAssert MetadataContract.slots[0].name == toSigilName("updateTitle")
+
+var runtimeParent = MetadataProperties
+protocol MetadataSnapshot:
+  includes runtimeParent
+  method columnCount*(): int
+
+protocol MetadataSizing:
+  method titleLength*(): int
+
+protocol DefaultSizing of MetadataSizing:
+  method titleLength(view: MetadataView): int = view.title.len
+
+var runtimeContract = MetadataSizing
+protocol RuntimeSizing of runtimeContract:
+  method titleLength(view: MetadataView): int = view.title.len
+
+proc paddedSizing(padding: int): ProtocolImplementation =
+  implement(MetadataSizing):
+    method titleLength(view: MetadataView): int = view.title.len + padding
+
 suite "compact protocol metadata":
+  test "factory results own their mutable method and requirement lists":
+    var first = DefaultSizing.init()
+    first.methods[0].implementation = nil
+    first.protocol.requirements[0].required = false
+    let second = DefaultSizing.init()
+    check not second.methods[0].implementation.isNil
+    check second.protocol.requirements[0].required
+    let view = MetadataView(title: "sample").withProtocol(DefaultSizing)
+    check view.titleLength() == 6
+
+  test "receiver factories return independent observer lists":
+    var first = MetadataView.proto()
+    first.observers[0].connect = nil
+    check not MetadataView.proto().observers[0].connect.isNil
+
+  test "local implement blocks retain their own captures":
+    let short = MetadataView(title: "a").withProtocol(paddedSizing(2))
+    let long = MetadataView(title: "a").withProtocol(paddedSizing(9))
+    check short.titleLength() == 3
+    check long.titleLength() == 10
+
+  test "a factory reads a runtime contract on each call":
+    let first = RuntimeSizing.init()
+    runtimeContract.requirements[0].required = false
+    check first.protocol.requirements[0].required
+    check not RuntimeSizing.init().protocol.requirements[0].required
+
+  test "includes takes a snapshot of a runtime parent":
+    runtimeParent = MetadataSlots
+    check MetadataSnapshot.requirements.len == 5
+    check MetadataSnapshot.slots.len == 0
+    check MetadataSnapshot.hasRequirement(columnCount)
+
   test "property value types survive disabled signatures":
     check MetadataProperties.requirement(toSigilName(
         "MetadataProperties.title=")).get.valueType == "string"

@@ -160,7 +160,13 @@ protocol StrictTextFieldDelegate:
   method selectionRange(): string
 ```
 
-They also support property declarations. A property creates getter and setter selectors; it does not create storage by itself.
+Sigils builds the protocol descriptor at compile time when all included
+protocols are constants. You can inspect its requirements, signals and slots
+in a `static` block. If an included protocol is a runtime value, the
+descriptor takes a snapshot when the declaration runs.
+
+Protocols also support property declarations. A property creates getter and
+setter selectors. It provides no storage by itself.
 
 ```nim
 protocol TitledView:
@@ -334,6 +340,11 @@ contract on their own agent types. For a receiver installed with `withProto`,
 `connectProtocol` and `disconnectProtocol` use the observer bindings installed by
 the producer. Pass an agent or an opaque handle with a shared agent base so
 that the generated bindings can upcast it.
+
+For a client that only calls selectors, import `sigils/selectors` and the
+generated facade. The bindings import `sigils/selectors` for their declarations.
+Import `sigils/core` in clients that use `emit` or define slots with `{.slot.}`.
+This keeps the signal delivery and actor code out of selector-only clients.
 
 Use normal Nim exports to decide which protocol names a facade publishes. Each
 exported descriptor exposes its complete contract, including selectors and

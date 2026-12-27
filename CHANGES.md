@@ -1,3 +1,18 @@
+## 0.44.0
+
+- Reduce compile time and generated code for large protocol APIs. Sigils
+  builds static descriptors and method tables at compile time, shares receiver
+  checks across methods and instantiates selector sends and captures on
+  demand. Protocols with runtime parents still take a snapshot at initialization.
+- Generated Binny protocol declarations import `sigils/selectors`. Clients
+  that only call selectors can omit `sigils/core` and its actor dependencies.
+- Give `AgentActor` a stable Binny type identity so signal delivery recognizes
+  actors returned as `Agent` across separate Sigils installations. Rebuild both
+  the library and client with the `binny` feature when sharing actors.
+- Require Binny 0.15.1 or later for the optional `binny` feature. Add a
+  [protocol benchmark](benchmarks/README.md#protocol-compilation) for both
+  native bindings and ordinary Nim imports.
+
 ## 0.43.1
 
 - The `binny` feature gives the shared agent hierarchy stable Nim type

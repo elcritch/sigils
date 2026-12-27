@@ -1,4 +1,4 @@
-import sigils/[core, selectors]
+import sigils/[actors, core, selectors]
 import counter
 import counter_contract as contract
 
@@ -28,6 +28,13 @@ proc saveValue(observer: Counter, value: int) {.slot.} =
   observer.retainedValue = value
 
 proc manuallyChanged(source: Observer, value: int) {.signal.}
+proc ping(source: Agent) {.signal.}
+
+let source = newSignalSource()
+doAssert source of AgentActor
+doAssert not AgentActor(source).ready
+emit source.ping()
+doAssert AgentActor(source).ready
 
 let a = newCounter()
 let b: DynamicAgent = newCounter()

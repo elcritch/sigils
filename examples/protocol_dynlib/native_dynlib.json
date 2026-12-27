@@ -6,10 +6,12 @@
   "includeProcs": [
     {"source": "producer.nim", "name": "newCounter*"},
     {"source": "producer.nim", "name": "newTextCounter"},
+    {"source": "producer.nim", "name": "newSignalSource"},
     {"source": "producer.nim", "name": "countingByTensImplementation"},
     {"source": "producer.nim", "name": "requestReset"}
   ],
   "typeImports": [
+    {"name": "Agent", "module": "sigils/agents", "subclassable": true},
     {"name": "DynamicAgent", "module": "sigils/selectors", "subclassable": true},
     {"name": "ProtocolImplementation", "module": "sigils/selectors"}
   ],
