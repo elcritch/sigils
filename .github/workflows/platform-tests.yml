@@ -140,6 +140,12 @@ jobs:
             isolateutils.nim selectorProtocolCacheThreads.nim \
             -- --mm:orc --cc:${{ matrix.cc }}
 
+      - name: Check debug actor and closure builds
+        run: |
+          atlas-run tests ${{ matrix.testBackend && format('--backend:{0}', matrix.testBackend) || '' }} \
+            --compile-only --only-errors tsigilsClosures.nim tthreadSafety.nim \
+            -- -d:sigilsDebug --cc:${{ matrix.cc }}
+
       - name: Check signals and protocols with stack sigil names
         run: |
           atlas --feature=chronos --feature=ipc --feature=sigNameAsStackString install

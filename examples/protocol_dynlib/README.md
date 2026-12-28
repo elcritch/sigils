@@ -58,6 +58,10 @@ local Nim 2.4.4 test, a producer `doAssert` returned to the consumer without
 reporting the failure. Validate recoverable input with a catchable exception
 before it reaches an assertion or another defect.
 
+With Nim 2.4.4, combining `nim c -r` with `--spawnCodegen:off` or
+`-d:nimBetterRun` can make the compiler try to read Sigils' virtual type
+identity paths. Compile and run as separate commands in that configuration.
+
 To run all the exception checks, install the additional features and the
 OpenSSL development libraries, then run `testDynlib` as above.
 

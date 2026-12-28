@@ -249,7 +249,7 @@ proc initProxy*[T](proxy: var AgentProxy[T],
   endpoint[].dispatch = dispatchProxy
   endpoint[].dispatchSubscription = dispatchProxySubscription
   when defined(sigilsDebug):
-    proxy.debugName = "proxy::" & agent.debugName
+    proxy.debugName = "proxy::" & agent[].debugName
 
 iterator findSubscribedTo(
     other: WeakRef[Agent], agent: WeakRef[Agent]
