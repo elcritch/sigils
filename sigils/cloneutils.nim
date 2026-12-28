@@ -1,4 +1,16 @@
-import std/typetraits
+import std/[macros, typetraits]
+
+macro isCaseDiscriminant(value: typed, fieldName: static string): untyped =
+  proc containsDiscriminant(node: NimNode): bool =
+    if node.kind == nnkRecCase and node[0][0].eqIdent(fieldName):
+      return true
+    for child in node:
+      if containsDiscriminant(child):
+        return true
+    if node.kind == nnkObjectTy and node[1].kind == nnkOfInherit:
+      return containsDiscriminant(node[1][0].getTypeImpl)
+
+  newLit(containsDiscriminant(value.getTypeInst.getTypeImpl))
 
 type CloneMode* {.pure.} = enum
   Deep
@@ -46,8 +58,10 @@ proc clone*[T](value: T): T {.gcsafe.} =
       result[index] = clone(value[index])
   elif T is tuple or T is object:
     result = value
-    for resultField in fields(result):
-      resultField = clone(resultField)
+    for fieldName, resultField in fieldPairs(result):
+      # The initial copy already selects the active case branch.
+      when not isCaseDiscriminant(result, fieldName):
+        resultField = clone(resultField)
   else:
     result = value
 

@@ -1,7 +1,7 @@
 import std/[hashes, options, sets, strformat, tables]
 import std/[atomics, isolation, locks]
 
-import smartptrs
+import thetos/sharedptr
 import protocol
 import weakrefs
 import debugs
@@ -23,7 +23,7 @@ else:
   import svariant
 
 export sets, options, svariant, weakrefs, protocol
-export smartptrs
+export sharedptr
 
 when defined(sigilsDebugPrint):
   import std/terminal

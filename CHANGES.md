@@ -1,3 +1,9 @@
+## Unreleased
+
+- Remove `sigils/smartptrs` and the re-exports of `UniquePtr` and `ConstPtr`.
+  Import `threading/smartptrs` directly for those types. For shared ownership,
+  import Thetos's `SharedPtr` from `sigils` or `thetos/sharedptr`.
+
 ## 0.44.1
 
 - Share protocol descriptors across generated implementation factories. Each
