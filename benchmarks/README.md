@@ -523,3 +523,45 @@ Each cell lists StackString followed by plain string.
 | 16 | 3 | 406 / 134 | 940 / 226 | 797 / 273 | 9,493 / 9,493 |
 | 16 | 64 | 1,071 / 287 | 3,821 / 2,137 | 5,708 / 3,752 | 154,112 / 104,960 |
 | 64 | 4 | 561 / 143 | 1,356 / 358 | 2,019 / 992 | 45,200 / 32,912 |
+
+### Receiver teardown and listener updates
+
+`listening.nim` measures full connection and disconnection, receiver teardown,
+closure chains and actor listener updates. A closure chain owns each successive
+source from the preceding source's slot environment. Explicit chain disconnect
+also releases its connection handle, which owns that environment. Actor listener
+updates repeatedly insert and remove one reverse link on a pre-initialized
+actor; they do not measure a complete connection.
+
+The table compares PR #102's initial snapshot fix (`c4cb4df`) with the later
+teardown and type-identity changes. These are medians in nanoseconds from 16
+interleaved runs after four warmups on an Apple M3 Pro with Nim 2.4.4, ARC,
+threads enabled, `-d:release -d:sigilsClosures -d:useMalloc`, and string signal
+names. Teardown and closure-chain values are per receiver or chain. Independent
+disconnect values are per connection. The eight-source and larger closure-chain
+samples had overlapping interquartile ranges.
+
+| Workload | Initial fix | With teardown changes |
+| --- | ---: | ---: |
+| Independent disconnect, 1 source | 47.8 | 50.9 |
+| Receiver teardown, 1 source | 326.3 | 331.4 |
+| Receiver teardown, 16 independent sources | 690.4 | 771.9 |
+| Receiver teardown, 64 independent sources | 2311.4 | 2650.8 |
+| Explicit disconnect, 1-source closure chain | 81.6 | 86.4 |
+| Explicit disconnect, 2-source closure chain | 228.5 | 234.0 |
+| Explicit disconnect, 4-source closure chain | 520.1 | 518.5 |
+| Receiver teardown, 4-source closure chain | 806.2 | 808.3 |
+
+`seqSlots.nim` also measured the public connect, emit and disconnect paths
+with Nim's allocator and otherwise the same build settings. Over ten alternating
+runs after three warmups, the one-signal, one-receiver case had medians of
+125.4 → 124.2 ns per connect, 17.56 → 17.51 ns per emit and 64.9 → 65.7 ns per
+disconnect. Results for larger fan-outs varied more between runs. These are
+wall-clock microbenchmarks, so they do not establish end-to-end application
+impact.
+
+```sh
+nim c -d:release -d:sigilsClosures -d:useMalloc --mm:arc --threads:on \
+  --path:. --out:/tmp/sigils-listening benchmarks/listening.nim
+/tmp/sigils-listening
+```

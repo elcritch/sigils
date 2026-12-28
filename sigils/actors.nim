@@ -82,7 +82,7 @@ method removeSubscriptionsFor*(
     self: AgentActor, subscriber: WeakRef[Agent]
 ) {.gcsafe, raises: [].} =
   self.ensureActorReady()
-  var retained: seq[SlotEnv]
+  var retained: RetainedSlotEnvironments
   defer: reset(retained)
   withLock self.lock:
     self.removeSubscriptionsForRetaining(subscriber, retained)
@@ -181,7 +181,7 @@ method delSubscription*(
 
   var removed = false
   var stillListening = false
-  var retained: seq[SlotEnv]
+  var retained: RetainedSlotEnvironments
   defer: reset(retained)
   withLock self.lock:
     for idx in countdown(self.subcriptions.high, 0):
@@ -204,7 +204,7 @@ method delSubscription*(
   self.ensureActorReady()
   var removed = false
   var stillListening = false
-  var retained: seq[SlotEnv]
+  var retained: RetainedSlotEnvironments
   defer: reset(retained)
   withLock self.lock:
     for idx in countdown(self.subcriptions.high, 0):

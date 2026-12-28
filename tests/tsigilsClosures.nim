@@ -250,3 +250,31 @@ suite "agent closure slots (-d:sigilsClosures)":
     source.delSubscription(signalName(valueChanged), receiver, AgentProc(nil))
     check source.subcriptions.len == 0
     check receiver.listening.len == 0
+
+  test "multiple removed closures retain their captured receivers":
+    proc connectAll(source: ClosureActor, receiver: ClosureFlagCounter) =
+      let first = ClosureFlagCounter()
+      let second = ClosureFlagCounter()
+      discard connectTo(source, valueChanged, first) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value
+      discard connectTo(source, valueChanged, second) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value
+      discard connectTo(source, valueChanged, receiver) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value + first.value
+      discard connectTo(source, valueChanged, receiver) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.avg = value + second.value
+
+    let source = ClosureActor()
+    var receiver = ClosureFlagCounter()
+    connectAll(source, receiver)
+    check source.subcriptions.len == 4
+    receiver = nil
+    check source.subcriptions.len == 0

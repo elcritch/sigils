@@ -226,15 +226,22 @@ proc removeSubscriptionAt(subs: var seq[SubscriptionEntry], idx: int) =
       wasMoved(subs[last])
     subs.setLen(last)
 
+type RetainedSlotEnvironments* = object
+  first: SlotEnv
+  additional: seq[SlotEnv]
+
 proc retainSubscriptionEnvironment*(subscription: Subscription,
-    retained: var seq[SlotEnv]) {.inline, gcsafe, raises: [].} =
+    retained: var RetainedSlotEnvironments) {.inline, gcsafe, raises: [].} =
   ## Release captured objects after subscription scans and actor locks finish.
   when not sigilsSlotEnvDisabled:
     if not subscription.env.isNil:
-      retained.add(subscription.env)
+      if retained.first.isNil:
+        retained.first = subscription.env
+      else:
+        retained.additional.add(subscription.env)
 
 proc removeSubscriptionsForRetaining*(self: Agent, subscriber: WeakRef[Agent],
-    retained: var seq[SlotEnv]) {.gcsafe, raises: [].} =
+    retained: var RetainedSlotEnvironments) {.gcsafe, raises: [].} =
   debugPrint "   removeSubscriptionsFor:agent: ", " self:id: ",
       $self.unsafeWeakRef()
   for idx in countdown(self.subcriptions.len() - 1, 0):
@@ -246,7 +253,7 @@ proc removeSubscriptionsForRetaining*(self: Agent, subscriber: WeakRef[Agent],
 method removeSubscriptionsFor*(
     self: Agent, subscriber: WeakRef[Agent]
 ) {.base, gcsafe, raises: [].} =
-  var retained: seq[SlotEnv]
+  var retained: RetainedSlotEnvironments
   defer: reset(retained)
   self.removeSubscriptionsForRetaining(subscriber, retained)
 
@@ -651,7 +658,7 @@ method delSubscription*(
     self: Agent, sig: SigilName, tgt: WeakRef[Agent], slot: AgentProc
 ) {.base, gcsafe, raises: [].} =
   var deleted = false
-  var retained: seq[SlotEnv]
+  var retained: RetainedSlotEnvironments
   defer: reset(retained)
   for idx in self.subscriptionIndicesReversed(sig):
     if self.subcriptions[idx].subscription.tgt == tgt and
@@ -667,7 +674,7 @@ method delSubscription*(
     self: Agent, sig: SigilName, subscription: Subscription
 ) {.base, gcsafe, raises: [].} =
   var deleted = false
-  var retained: seq[SlotEnv]
+  var retained: RetainedSlotEnvironments
   defer: reset(retained)
   for idx in self.subscriptionIndicesReversed(sig):
     if self.subcriptions[idx].subscription.sameSubscription(subscription):
