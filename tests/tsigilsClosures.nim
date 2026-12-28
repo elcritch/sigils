@@ -150,3 +150,32 @@ suite "agent closure slots (-d:sigilsClosures)":
     GC_fullCollect()
     check sourceDestroyed
     check not conn.disconnect()
+
+  test "destroying a receiver can free the sources it listens to":
+    proc buildChain(receiver: ClosureFlagCounter, count: int): ClosureFlagCounter =
+      # Each connection owns the next source, so dropping one connection frees
+      # the rest of the chain.
+      result = ClosureFlagCounter()
+      var source = result
+      for index in 1 ..< count:
+        let next = ClosureFlagCounter()
+        closureScope:
+          let owned = next
+          discard connectTo(source, valueChanged, receiver) do(
+              self: ClosureFlagCounter, value: int
+          ):
+            self.value = value + ord(owned.isNil)
+        source = next
+      discard connectTo(source, valueChanged, receiver) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value
+
+    # The order of the sources follows their addresses, so try several chains.
+    for count in 2 .. 12:
+      for attempt in 1 .. 20:
+        var receiver = ClosureFlagCounter()
+        let first = buildChain(receiver, count)
+        check receiver.listening.len == count
+        receiver = nil
+        check not first.hasConnections()

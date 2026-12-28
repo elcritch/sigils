@@ -1,3 +1,8 @@
+## Unreleased
+
+- Fix a crash when destroying a receiver frees another source it listens to. This
+  happened when a connection's closure held the last reference to that source.
+
 ## 0.44.1
 
 - Share protocol descriptors across generated implementation factories. Each

@@ -245,8 +245,15 @@ method unregisterSubscriber*(
 template unsubscribeFrom*(self: WeakRef[Agent], listening: HashSet[WeakRef[Agent]]) =
   ## unsubscribe myself from agents I'm subscribed (listening) to
   debugPrint "   unsubscribeFrom:cnt: ", $listening.len(), " self: {$self}"
+  # Removing a subscription can release its closure environment, and with it other
+  # sources. Those unregister from `listening` as they are destroyed, so walk a
+  # snapshot and skip the ones that are already gone.
+  var sources = newSeqOfCap[WeakRef[Agent]](listening.len())
   for agent in listening:
-    agent[].removeSubscriptionsFor(self)
+    sources.add(agent)
+  for agent in sources:
+    if agent in listening:
+      agent[].removeSubscriptionsFor(self)
 
 template removeSubscriptions*(
     agent: WeakRef[Agent], subcriptions: seq[tuple[signal: SigilName,
