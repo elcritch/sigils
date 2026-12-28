@@ -1,5 +1,4 @@
 import std/locks
-import threading/channels
 import mailboxes
 
 import agents

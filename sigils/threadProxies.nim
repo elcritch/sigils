@@ -8,8 +8,6 @@ import agents
 import core
 import threadBase
 
-from system/ansi_c import c_raise
-
 type
   AgentProxyShared* = ref object of AgentActor
     remote*: WeakRef[AgentActor]
