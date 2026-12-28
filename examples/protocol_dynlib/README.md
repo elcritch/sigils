@@ -34,7 +34,8 @@ nim --path:"$BINNY_PATH" testDynlib
 ```
 
 The task builds the library and compiles the consumer against a copy of the
-Sigils sources in `build/consumerDeps`. It checks that an `AgentActor` returned
+Sigils sources in `build/consumerDeps`, from a separate working directory. It
+checks that an `AgentActor` returned
 as `Agent` passes the consumer's type check and initializes on the first
 signal. Build both sides with the `binny` feature to share these types across
 installations.

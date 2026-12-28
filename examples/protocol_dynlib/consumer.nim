@@ -46,11 +46,14 @@ doAssert AgentActor(source).ready
 
 block sigilsSubclassIdentity:
   doAssert newSigilsSubclass(0) of SigilEffect
+  doAssert newSigilsSubclass(0) of SigilBase
   doAssert newSigilsSubclass(1) of Sigil[int]
   doAssert newSigilsSubclass(2) of CollectionSource
   doAssert newSigilsSubclass(3) of CollectionValue[int]
   doAssert newSigilsSubclass(4) of SigilTimer
+  doAssert newSigilsSubclass(4) of SigilThreadEvent
   doAssert newSigilsSubclass(5) of AgentProxyShared
+  doAssert newSlotEnvironment() of SlotEnv
 
 let a = newCounter()
 let b: DynamicAgent = newCounter()

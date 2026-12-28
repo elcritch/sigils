@@ -38,7 +38,8 @@ const
     defined(sigilsNoClosureSlotEnv)
   sigilsSubscriptionBinarySearchThreshold {.intdefine.} = 16
 
-binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "agents.nim", ["AgentObj", "Agent", "AgentCloneDefect"]):
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "agents.nim",
+    ["AgentObj", "Agent", "AgentCloneDefect", "SlotEnv"]):
   type
     AgentProc* = proc(context: Agent, params: SigilParams) {.nimcall.}
     LocalAgentProc* = proc(context: Agent, params: pointer) {.nimcall.}

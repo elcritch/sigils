@@ -13,11 +13,13 @@
     {"source": "producer.nim", "name": "rejectSharedMove"},
     {"source": "producer.nim", "name": "raiseSigilsError"},
     {"source": "producer.nim", "name": "newSigilsSubclass"},
+    {"source": "producer.nim", "name": "newSlotEnvironment"},
     {"source": "producer.nim", "name": "countingByTensImplementation"},
     {"source": "producer.nim", "name": "requestReset"}
   ],
   "typeImports": [
     {"name": "Agent", "module": "sigils/agents", "subclassable": true},
+    {"name": "SlotEnv", "module": "sigils/agents", "subclassable": true},
     {"name": "DynamicAgent", "module": "sigils/selectors", "subclassable": true},
     {"name": "ProtocolImplementation", "module": "sigils/selectors"}
   ],

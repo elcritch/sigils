@@ -35,4 +35,7 @@ task testDynlib, "Build the library and run a separate protocol consumer":
     @["--excludePath:" & sigilsDir, "--path:" & consumerDeps,
       "--path:" & exampleDir / "build", "--out:" & exampleDir / "build" / "consumer",
       exampleDir / "consumer.nim"]
-  exec quoteShellCommand(args)
+  # The consumer's identity checks must also hold when compiled from a
+  # different working directory than the producer.
+  withDir(consumerDeps):
+    exec quoteShellCommand(args)

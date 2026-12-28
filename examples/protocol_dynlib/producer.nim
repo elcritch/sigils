@@ -65,6 +65,11 @@ proc rejectSharedMove*() =
   discard actor.moveToThread(worker)
   doAssert not alias.isNil
 
+type NativeSlotEnv = ref object of SlotEnv
+
+proc newSlotEnvironment*(): SlotEnv =
+  NativeSlotEnv()
+
 proc newSigilsSubclass*(kind: int): Agent =
   case kind
   of 0: SigilEffect()
