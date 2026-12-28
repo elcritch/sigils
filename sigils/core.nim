@@ -1,3 +1,4 @@
+import private/typeidentity
 import std/locks
 
 import signals
@@ -43,7 +44,10 @@ when not sigilsSlotEnvDisabled:
       let res = rpcPack(true)
       result = SigilResponse(kind: Response, id: req.origin.int, result: res)
 
-type AgentSlotError* = object of CatchableError
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "core.nim", ["AgentSlotError"]):
+  type
+    AgentSlotError* = object of CatchableError
+
 
 proc checkSlotResponse(res: SigilResponse) =
   when defined(nimscript) or defined(useJsonSerde):

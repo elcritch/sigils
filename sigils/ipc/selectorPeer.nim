@@ -1,3 +1,4 @@
+import ../private/typeidentity
 ## Bidirectional CBOR IPC over selector streams.
 ## The peer and its router must be used on the stream's selector thread.
 
@@ -10,14 +11,16 @@ import router
 
 export selectorStream, protocol, router
 
-type SelectorIpcPeer* = ref object of Agent
-  stream: SelectorStream
-  router: IpcRouter
-  parser: CborRpcFrameParser
-  maxFrameSize: int
-  nextId: uint64
-  pending: HashSet[uint64]
-  closed: bool
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "ipc/selectorPeer.nim", ["SelectorIpcPeer"]):
+  type
+    SelectorIpcPeer* = ref object of Agent
+      stream: SelectorStream
+      router: IpcRouter
+      parser: CborRpcFrameParser
+      maxFrameSize: int
+      nextId: uint64
+      pending: HashSet[uint64]
+      closed: bool
 
 proc ipcResponse*(peer: SelectorIpcPeer, response: IpcEnvelope) {.signal.}
 proc ipcClosed*(peer: SelectorIpcPeer, error: string) {.signal.}

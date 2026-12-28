@@ -1,3 +1,4 @@
+import private/typeidentity
 import sigils/signals
 import sigils/slots
 import sigils/core
@@ -5,29 +6,30 @@ import std/[sets, hashes]
 
 export signals, slots, core
 
-type
-  SigilAttributes* = enum
-    Dirty
-    Lazy
-    Changed
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "reactive.nim", ["SigilBase", "SigilEffect", "Sigil", "SigilEffectRegistry"]):
+  type
+    SigilAttributes* = enum
+      Dirty
+      Lazy
+      Changed
 
-  SigilBase* = ref object of Agent
-    attrs: set[SigilAttributes]
-    fn: proc (arg: SigilBase) {.closure.}
-    retainedSources: HashSet[SigilBase]
+    SigilBase* = ref object of Agent
+      attrs: set[SigilAttributes]
+      fn: proc (arg: SigilBase) {.closure.}
+      retainedSources: HashSet[SigilBase]
 
-  SigilEffect* = ref object of SigilBase
+    SigilEffect* = ref object of SigilBase
 
-  Sigil*[T] = ref object of SigilBase
-    ## Core *reactive* data type for doing reactive style programming
-    ## akin to RXJS, React useState, Svelte, etc.
-    ##
-    ## This builds on the core signals and slots but provides a
-    ## higher level API for working with propagating values.
-    val: T
+    Sigil*[T] = ref object of SigilBase
+      ## Core *reactive* data type for doing reactive style programming
+      ## akin to RXJS, React useState, Svelte, etc.
+      ##
+      ## This builds on the core signals and slots but provides a
+      ## higher level API for working with propagating values.
+      val: T
 
-  SigilEffectRegistry* = ref object of Agent
-    effects: HashSet[SigilEffect]
+    SigilEffectRegistry* = ref object of Agent
+      effects: HashSet[SigilEffect]
 
 proc `$`*(s: SigilBase): string =
   result = "Sigil"

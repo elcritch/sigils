@@ -1,3 +1,4 @@
+import private/typeidentity
 ## Keyed, observable value collections for GUI-thread models.
 ## Snapshots and items are plain values. Only observed projections allocate
 ## reactive objects; projections cannot be written independently of the collection.
@@ -9,30 +10,31 @@ export results.Opt, results.get, results.isSome, results.isNone, results.some,
     results.none, results.`==`
 
 
-type
-  CollectionSource* = ref object of SigilBase
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "collections.nim", ["CollectionSource", "CollectionValue", "CollectionSigil"]):
+  type
+    CollectionSource* = ref object of SigilBase
 
-  ProjectionLink[T] = ref object
-    target {.cursor.}: CollectionValue[T]
+    ProjectionLink[T] = ref object
+      target {.cursor.}: CollectionValue[T]
 
-  ProjectionHandle[T] = object
-    link: ProjectionLink[T]
+    ProjectionHandle[T] = object
+      link: ProjectionLink[T]
 
-  CollectionValue*[T] = ref object of CollectionSource
-    value: T
-    owner: CollectionSource
-    handle: ProjectionHandle[T]
+    CollectionValue*[T] = ref object of CollectionSource
+      value: T
+      owner: CollectionSource
+      handle: ProjectionHandle[T]
 
-  CollectionSigil*[K, T] = ref object of CollectionSource
-    values: seq[T]
-    positions: Table[K, int]
-    keys: seq[K]
-    keyOf: proc(value: T): K {.nimcall.}
-    orderRef: ProjectionLink[seq[K]]
-    itemRefs: Table[K, ProjectionLink[Opt[T]]]
-    publishing: bool
-    newItems: int
-    pruneAfter: int
+    CollectionSigil*[K, T] = ref object of CollectionSource
+      values: seq[T]
+      positions: Table[K, int]
+      keys: seq[K]
+      keyOf: proc(value: T): K {.nimcall.}
+      orderRef: ProjectionLink[seq[K]]
+      itemRefs: Table[K, ProjectionLink[Opt[T]]]
+      publishing: bool
+      newItems: int
+      pruneAfter: int
 
 proc `=destroy`[T](handle: ProjectionHandle[T]) =
   if not handle.link.isNil:

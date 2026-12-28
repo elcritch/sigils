@@ -1,3 +1,4 @@
+import ../private/typeidentity
 ## Queued HTTP downloads on an ``AsyncSigilThread`` using std/httpclient.
 ## Construct the actor, move it to its async dispatcher thread, and use it
 ## there. Enable ``-d:ssl`` for HTTPS through OpenSSL.
@@ -12,17 +13,18 @@ export
       DownloadQueueFull,
   InvalidDownloadRequest, DownloadBodyTooLarge, DownloadMethod, DownloadOptions
 
-type
-  AsyncDownloadTask = ref object
-    id: uint64
-    client: AsyncHttpClient
-    cancelled, finished, watching: bool
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "http/asyncDownloads.nim", ["AsyncDownloadQueue"]):
+  type
+    AsyncDownloadTask = ref object
+      id: uint64
+      client: AsyncHttpClient
+      cancelled, finished, watching: bool
 
-  AsyncDownloadQueue* = ref object of AgentActor
-    pending: Deque[DownloadRequest]
-    active: Table[uint64, AsyncDownloadTask]
-    maxActive, maxPending, maxBody: int
-    closed, pumping: bool
+    AsyncDownloadQueue* = ref object of AgentActor
+      pending: Deque[DownloadRequest]
+      active: Table[uint64, AsyncDownloadTask]
+      maxActive, maxPending, maxBody: int
+      closed, pumping: bool
 
 proc downloadResponseUrl*(queue: AsyncDownloadQueue, id: uint64,
     url: string) {.signal.}

@@ -1,3 +1,4 @@
+import ../../private/typeidentity
 ## LSP-compatible JSON-RPC over stdin and stdout.
 
 import std/[syncio]
@@ -10,14 +11,15 @@ export jrAgents, jrFraming
 
 const JsonRpcStdioConnectionId* = JsonRpcDefaultConnectionId
 
-type
-  JsonRpcStdioIo* = ref object of JsonRpcIoAgent
-    ## Synchronous Content-Length transport for one stdin/stdout connection.
-    input: File
-    output: File
-    parser: JsonRpcFrameParser
-    maxMessageSize: int
-    running: bool
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "rpcs/json/jrStdio.nim", ["JsonRpcStdioIo"]):
+  type
+    JsonRpcStdioIo* = ref object of JsonRpcIoAgent
+      ## Synchronous Content-Length transport for one stdin/stdout connection.
+      input: File
+      output: File
+      parser: JsonRpcFrameParser
+      maxMessageSize: int
+      running: bool
 
 method startIo*(self: JsonRpcStdioIo) {.gcsafe.} =
   if self.running:

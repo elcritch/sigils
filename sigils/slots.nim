@@ -1,3 +1,4 @@
+import private/typeidentity
 import tables, strutils, typetraits, macros
 
 import agents
@@ -10,8 +11,10 @@ const sigilsNilReceiverNoop* {.booldefine.} = false
   ## Return without dispatching when a slot or selector method receives a nil
   ## receiver. By default, Sigils raises `NilReceiverDefect`.
 
-type NilReceiverDefect* = object of NilAccessDefect
-  ## Raised when a slot or selector method receives a nil receiver.
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "slots.nim", ["NilReceiverDefect"]):
+  type
+    NilReceiverDefect* = object of NilAccessDefect
+      ## Raised when a slot or selector method receives a nil receiver.
 
 proc firstArgument(params: NimNode): (NimNode, NimNode) =
   if params.len() == 1:

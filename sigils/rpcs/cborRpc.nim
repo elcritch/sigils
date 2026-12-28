@@ -1,3 +1,4 @@
+import ../private/typeidentity
 ## CBOR adaptation for the transport-independent Sigils RPC router.
 
 when not defined(features.sigils.cbor) and
@@ -20,10 +21,12 @@ const
   CborRpcInvalidParams* = RpcInvalidParams
   CborRpcInternalError* = RpcInternalError
 
-type
-  CborRpcProtocolError* = object of CatchableError
-    ## Invalid CBOR or wire envelope.
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "rpcs/cborRpc.nim", ["CborRpcProtocolError"]):
+  type
+    CborRpcProtocolError* = object of CatchableError
+      ## Invalid CBOR or wire envelope.
 
+type
   CborRpcMessageKind* {.size: sizeof(uint8).} = enum
     ## CBOR RPC envelope operation.
     CborRpcRequest

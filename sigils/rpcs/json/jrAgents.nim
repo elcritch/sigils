@@ -1,3 +1,4 @@
+import ../../private/typeidentity
 ## Sigils agents used to bridge JSON-RPC I/O and protocol dispatch schedulers.
 
 import std/[json, options]
@@ -9,25 +10,26 @@ export jsonrpc
 
 const JsonRpcDefaultConnectionId* = 1'u64
 
-type
-  JsonRpcRequest* = object
-    ## One framed request received from a transport connection.
-    connectionId*: uint64
-    data*: string
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "rpcs/json/jrAgents.nim", ["JsonRpcIoAgent", "JsonRpcDispatcher"]):
+  type
+    JsonRpcRequest* = object
+      ## One framed request received from a transport connection.
+      connectionId*: uint64
+      data*: string
 
-  JsonRpcResponse* = object
-    ## One framed JSON-RPC message sent to or received from a connection.
-    connectionId*: uint64
-    data*: string
+    JsonRpcResponse* = object
+      ## One framed JSON-RPC message sent to or received from a connection.
+      connectionId*: uint64
+      data*: string
 
-  JsonRpcIoAgent* = ref object of AgentActor
-    ## Movable base agent for a JSON-RPC transport implementation.
+    JsonRpcIoAgent* = ref object of AgentActor
+      ## Movable base agent for a JSON-RPC transport implementation.
 
-  JsonRpcDispatcher* = ref object of Agent
-    ## Application-thread owner of a JSON-RPC adapter.
-    adapter*: JsonRpcAdapter
-    isListening*: bool
-    boundAddress*: string
+    JsonRpcDispatcher* = ref object of Agent
+      ## Application-thread owner of a JSON-RPC adapter.
+      adapter*: JsonRpcAdapter
+      isListening*: bool
+      boundAddress*: string
 
 proc jsonRpcRequestReceived*(
     source: JsonRpcIoAgent, request: JsonRpcRequest

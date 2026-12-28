@@ -1,3 +1,4 @@
+import ../../private/typeidentity
 ## Transport-independent tagged CBOR stream framing.
 
 when not defined(features.sigils.cbor) and
@@ -15,8 +16,10 @@ const
   CborRpcFrameHeaderSize = 7
   CborRpcFramePrefix = [0xd8'u8, 0x18'u8, 0x5a'u8]
 
-type CborRpcFrameError* = object of CatchableError
-  ## Invalid or incomplete CBOR RPC frame.
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "rpcs/cbor/crFraming.nim", ["CborRpcFrameError"]):
+  type
+    CborRpcFrameError* = object of CatchableError
+      ## Invalid or incomplete CBOR RPC frame.
 
 type CborRpcFrameParser* = object
   ## Incremental parser for tagged, length-prefixed CBOR RPC frames.

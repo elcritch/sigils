@@ -1,3 +1,4 @@
+import private/typeidentity
 import std/sets
 import std/isolation
 import std/locks
@@ -8,15 +9,16 @@ import agents
 import core
 import threadBase
 
-type
-  AgentProxyShared* = ref object of AgentActor
-    remote*: WeakRef[AgentActor]
-    remoteThread*: SigilThreadPtr
-    homeThread*: SigilThreadPtr
-    forwarded*: HashSet[SigilName]
-    forwardingReady*: bool
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "threadProxies.nim", ["AgentProxyShared", "AgentProxy"]):
+  type
+    AgentProxyShared* = ref object of AgentActor
+      remote*: WeakRef[AgentActor]
+      remoteThread*: SigilThreadPtr
+      homeThread*: SigilThreadPtr
+      forwarded*: HashSet[SigilName]
+      forwardingReady*: bool
 
-  AgentProxy*[T] = ref object of AgentProxyShared
+    AgentProxy*[T] = ref object of AgentProxyShared
 
 proc `=destroy`*(obj: var typeof(AgentProxyShared()[])) =
   when defined(sigilsWeakRefPointer):

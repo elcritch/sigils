@@ -1,4 +1,4 @@
-import std/os
+import std/[os, strutils]
 import binny/native_dynlib/build
 
 let
@@ -6,7 +6,10 @@ let
   sigilsDir = exampleDir.parentDir.parentDir
   binnyDir = getEnv("BINNY_PATH", sigilsDir / "deps" / "binny")
   sharedNimArgs = @["--mm:arc", "--mangle:nim", "-d:useMalloc",
-    "-d:features.sigils.binny", "--path:" & binnyDir]
+    "-d:features.sigils.binny", "--path:" & binnyDir] &
+    (when defined(features.sigils.ipc):
+        @["-d:features.sigils.ipc", "--path:" & sigilsDir / "deps" / "cborious" / "src"]
+      else: @[])
 var nativeBuild = initNativeDynlibBuildConfig(
   exampleDir / "producer.nim", "libcounter",
   buildRoot = exampleDir / "build",
@@ -15,6 +18,10 @@ var nativeBuild = initNativeDynlibBuildConfig(
   bindingsPath = exampleDir / "build" / "counter_abi.nim",
 )
 nativeBuild.nimArgs = sharedNimArgs & @["--path:" & sigilsDir]
+when defined(features.sigils.ipc):
+  when defined(macosx):
+    nativeBuild.linkerArgs.add "-L" & gorge("brew --prefix openssl@3").strip / "lib"
+  nativeBuild.linkerArgs.add @["-lssl", "-lcrypto"]
 
 task producer, "Build the counter library and bindings":
   nativeBuild.buildNativeDynlibAndBindings()

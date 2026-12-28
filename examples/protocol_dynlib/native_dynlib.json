@@ -11,6 +11,8 @@
     {"source": "producer.nim", "name": "requireHiddenValue"},
     {"source": "producer.nim", "name": "requireHiddenAdoption"},
     {"source": "producer.nim", "name": "rejectSharedMove"},
+    {"source": "producer.nim", "name": "raiseSigilsError"},
+    {"source": "producer.nim", "name": "newSigilsSubclass"},
     {"source": "producer.nim", "name": "countingByTensImplementation"},
     {"source": "producer.nim", "name": "requestReset"}
   ],

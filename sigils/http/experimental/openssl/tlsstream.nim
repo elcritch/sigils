@@ -1,3 +1,4 @@
+import sigils/private/typeidentity
 ## Experimental compile-time replacement for chronos/streams/tlsstream. All I/O goes
 ## through the supplied Chronos streams, including TLS over CONNECT tunnels.
 {.push raises: [].}
@@ -13,6 +14,16 @@ const
   TLSSessionCacheBufferSize* = chronosTLSSessionCacheBufferSize
   RecordSize = 16384
 
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "http/experimental/openssl/tlsstream.nim", ["TLSStreamError", "TLSStreamHandshakeError", "TLSStreamInitError", "TLSStreamReadError", "TLSStreamWriteError", "TLSStreamProtocolError"]):
+  type
+    TLSStreamError* = object of AsyncStreamError
+    TLSStreamHandshakeError* = object of TLSStreamError
+    TLSStreamInitError* = object of TLSStreamError
+    TLSStreamReadError* = object of TLSStreamError
+    TLSStreamWriteError* = object of TLSStreamError
+    TLSStreamProtocolError* = object of TLSStreamError
+      errCode*: int
+
 type
   TLSVersion* {.pure.} = enum
     TLS10 = 0x0301, TLS11 = 0x0302, TLS12 = 0x0303, TLS13 = 0x0304
@@ -21,13 +32,6 @@ type
     NoVerifyHost, NoVerifyServerName, EnforceServerPref, NoRenegotiation,
     TolerateNoClientAuth, FailOnAlpnMismatch
 
-  TLSStreamError* = object of AsyncStreamError
-  TLSStreamHandshakeError* = object of TLSStreamError
-  TLSStreamInitError* = object of TLSStreamError
-  TLSStreamReadError* = object of TLSStreamError
-  TLSStreamWriteError* = object of TLSStreamError
-  TLSStreamProtocolError* = object of TLSStreamError
-    errCode*: int
 
   PEMElement* = object
     name*: string
@@ -91,15 +95,16 @@ proc `=destroy`(link: Endpoint) =
 
 proc `=copy`(dest: var Endpoint, src: Endpoint) {.error.}
 
-type
-  TLSStreamReader* = ref object of AsyncStreamReader
-    link: Endpoint
-  TLSStreamWriter* = ref object of AsyncStreamWriter
-    link: Endpoint
-  TLSAsyncStream* = ref object of RootRef
-    reader*: TLSStreamReader
-    writer*: TLSStreamWriter
-  SomeTLSStreamType* = TLSStreamReader | TLSStreamWriter | TLSAsyncStream
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "http/experimental/openssl/tlsstream.nim", ["TLSStreamReader", "TLSStreamWriter", "TLSAsyncStream"]):
+  type
+    TLSStreamReader* = ref object of AsyncStreamReader
+      link: Endpoint
+    TLSStreamWriter* = ref object of AsyncStreamWriter
+      link: Endpoint
+    TLSAsyncStream* = ref object of RootRef
+      reader*: TLSStreamReader
+      writer*: TLSStreamWriter
+    SomeTLSStreamType* = TLSStreamReader | TLSStreamWriter | TLSAsyncStream
 
 proc protocolError(message: string): ref TLSStreamProtocolError =
   let code = ERR_get_error()

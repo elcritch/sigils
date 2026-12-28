@@ -1,3 +1,4 @@
+import ../private/typeidentity
 ## Bidirectional Sigils RPC peers over Chronos stream transports.
 
 import std/[tables]
@@ -9,12 +10,14 @@ import framing
 import protocol
 import router
 
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "ipc/chronosTransport.nim", ["IpcConnectionError", "IpcRemoteError"]):
+  type
+    IpcConnectionError* = object of CatchableError ## A peer closed or its I/O failed.
+
+    IpcRemoteError* = object of CatchableError ## A structured remote error.
+      code*: int32                             ## Structured remote error code.
+
 type
-  IpcConnectionError* = object of CatchableError ## A peer closed or its I/O failed.
-
-  IpcRemoteError* = object of CatchableError ## A structured remote error.
-    code*: int32                             ## Structured remote error code.
-
   IpcPeer* = ref object ## Bidirectional RPC over a Chronos stream.
     transport: StreamTransport
     router: IpcRouter

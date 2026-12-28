@@ -46,8 +46,10 @@ slot on an opaque receiver. A raising producer export checks that `ValueError`
 retains its message across the library boundary, that failed calls do not emit
 signals, and that later calls still succeed. Other producer calls check typed
 handling of `UnhandledSelectorError`, `ProtocolConformanceError`, and
-`IsolationError` with separate Sigils installations. Both builds use ARC and
-`-d:useMalloc`.
+`IsolationError` with separate Sigils installations. The IPC-enabled variant
+also covers CBOR, IPC, and experimental TLS errors. Runtime subtype checks
+cover reactive values, collections, timers, and proxies. Both builds use ARC
+and `-d:useMalloc`.
 
 Binny bridges `CatchableError` from selected native exports. Producer-side
 `Defect`s and exceptions raised by callbacks are outside that bridge. In a

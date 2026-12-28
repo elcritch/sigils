@@ -1,3 +1,4 @@
+import private/typeidentity
 import std/sets
 import std/isolation
 import std/locks
@@ -21,15 +22,16 @@ export threadBase
 
 const DrainTimeoutMs = 500
 
-type
-  AsyncSigilThread* = object of SigilThread
-    inputs*: SigilChan
-    event*: AsyncEvent
-    drain*: Atomic[bool]
-    isReady*: bool
-    thr*: Thread[ptr AsyncSigilThread]
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "threadAsyncs.nim", ["AsyncSigilThread"]):
+  type
+    AsyncSigilThread* = object of SigilThread
+      inputs*: SigilChan
+      event*: AsyncEvent
+      drain*: Atomic[bool]
+      isReady*: bool
+      thr*: Thread[ptr AsyncSigilThread]
 
-  AsyncSigilThreadPtr* = ptr AsyncSigilThread
+    AsyncSigilThreadPtr* = ptr AsyncSigilThread
 
 proc newSigilAsyncThread*(): ptr AsyncSigilThread =
   result = cast[ptr AsyncSigilThread](allocShared0(sizeof(AsyncSigilThread)))

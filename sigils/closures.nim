@@ -1,3 +1,4 @@
+import private/typeidentity
 import signals
 import slots
 import agents
@@ -5,9 +6,11 @@ import std/macros
 
 export signals, slots, agents
 
-type ClosureAgent*[T] = ref object of Agent
-  rawEnv: pointer
-  rawProc: pointer
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "closures.nim", ["ClosureAgent"]):
+  type
+    ClosureAgent*[T] = ref object of Agent
+      rawEnv: pointer
+      rawProc: pointer
 
 when not sigilsSlotEnvDisabled:
   type SlotConnection* = object

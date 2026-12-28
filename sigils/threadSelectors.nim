@@ -1,3 +1,4 @@
+import private/typeidentity
 import std/sets
 import std/isolation
 import std/locks
@@ -23,30 +24,32 @@ import core
 
 export threadBase
 
-type
-  SigilSelectorThread* = object of SigilThread
-    inputs*: SigilChan
-    sel*: Selector[SigilThreadEvent]
-    inputWake*: SelectEvent
-    drain*: Atomic[bool]
-    isReady*: bool
-    thr*: Thread[ptr SigilSelectorThread]
-    timerLock*: Lock
-    timerHandles*: Table[SigilTimer, int]
-    when defined(windows):
-      timerDeadlines: Table[SigilTimer, MonoTime]
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "threadSelectors.nim", ["SigilSelectorThread"]):
+  type
+    SigilSelectorThread* = object of SigilThread
+      inputs*: SigilChan
+      sel*: Selector[SigilThreadEvent]
+      inputWake*: SelectEvent
+      drain*: Atomic[bool]
+      isReady*: bool
+      thr*: Thread[ptr SigilSelectorThread]
+      timerLock*: Lock
+      timerHandles*: Table[SigilTimer, int]
+      when defined(windows):
+        timerDeadlines: Table[SigilTimer, MonoTime]
 
-  SigilSelectorThreadPtr* = ptr SigilSelectorThread
+    SigilSelectorThreadPtr* = ptr SigilSelectorThread
 
-type
-  SigilSocketEvent* = ref object of SigilThreadEvent
-    fd*: int
-    events*: set[Event]
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "threadSelectors.nim", ["SigilSocketEvent", "SigilSelectEvent"]):
+  type
+    SigilSocketEvent* = ref object of SigilThreadEvent
+      fd*: int
+      events*: set[Event]
 
-  SigilSelectEvent* = ref object of SigilThreadEvent
-    ## Wrapper for std/selectors SelectEvent so it can
-    ## participate in the Sigils signaling system.
-    evt*: SelectEvent
+    SigilSelectEvent* = ref object of SigilThreadEvent
+      ## Wrapper for std/selectors SelectEvent so it can
+      ## participate in the Sigils signaling system.
+      evt*: SelectEvent
 
 proc dataReady*(ev: SigilSocketEvent) {.signal.}
 proc socketReady*(ev: SigilSocketEvent, fd: int, events: set[Event]) {.signal.}

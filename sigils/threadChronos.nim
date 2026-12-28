@@ -1,3 +1,4 @@
+import private/typeidentity
 ## Chronos-backed Sigils thread dispatch.
 ##
 ## Unlike the stdlib async dispatcher implementation, this thread sleeps in
@@ -17,18 +18,19 @@ import threadBase
 
 export threadBase
 
-type
-  SigilChronosThread* = object of SigilThread
-    inputs: SigilChan
-    wake: chronosThreadSync.ThreadSignalPtr
-    drain: Atomic[bool]
-    wakeClosed: Atomic[bool]
-    thr: Thread[ptr SigilChronosThread]
-    timerLock: Lock
-    pendingTimers: seq[SigilTimer]
-    timerTasks: seq[Future[void]]
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "threadChronos.nim", ["SigilChronosThread"]):
+  type
+    SigilChronosThread* = object of SigilThread
+      inputs: SigilChan
+      wake: chronosThreadSync.ThreadSignalPtr
+      drain: Atomic[bool]
+      wakeClosed: Atomic[bool]
+      thr: Thread[ptr SigilChronosThread]
+      timerLock: Lock
+      pendingTimers: seq[SigilTimer]
+      timerTasks: seq[Future[void]]
 
-  SigilChronosThreadPtr* = ptr SigilChronosThread
+    SigilChronosThreadPtr* = ptr SigilChronosThread
 
 proc wakeDispatcher(thread: SigilChronosThreadPtr) {.gcsafe.} =
   if thread.wakeClosed.load(moRelaxed):

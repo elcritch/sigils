@@ -26,12 +26,16 @@ jobs:
       - name: Build Atlas
         working-directory: .ci/atlas
         run: |
+          nim installSat
+          mkdir -p bin
           nim c -d:release --cc:gcc --out:bin/atlas src/atlas.nim
           echo "$GITHUB_WORKSPACE/.ci/atlas/bin" >> "$GITHUB_PATH"
       - name: Install dependencies
         run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev
           atlas init
-          atlas --feature=binny install
+          atlas --feature=binny --feature=ipc --feature=chronos install
       - name: Test separate producer and consumer
         working-directory: examples/protocol_dynlib
         env:

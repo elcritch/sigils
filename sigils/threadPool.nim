@@ -1,3 +1,4 @@
+import private/typeidentity
 import std/[cpuinfo, deques, locks, tables]
 import std/atomics
 
@@ -9,23 +10,24 @@ import threadBase
 
 export threadBase
 
-type
-  PoolActorState = object
-    running: bool
-    queued: bool
-    closing: bool
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "threadPool.nim", ["SigilThreadPool"]):
+  type
+    PoolActorState = object
+      running: bool
+      queued: bool
+      closing: bool
 
-  SigilThreadPool* = object of SigilThread
-    workers*: seq[Thread[SigilThreadPoolPtr]]
-    workerCount*: int
-    inboxSize*: int
-    queueLock*: Lock
-    queueCond*: Cond
-    ready*: Deque[WeakRef[AgentActor]]
-    states*: Table[WeakRef[AgentActor], PoolActorState]
-    stopping*: bool
+    SigilThreadPool* = object of SigilThread
+      workers*: seq[Thread[SigilThreadPoolPtr]]
+      workerCount*: int
+      inboxSize*: int
+      queueLock*: Lock
+      queueCond*: Cond
+      ready*: Deque[WeakRef[AgentActor]]
+      states*: Table[WeakRef[AgentActor], PoolActorState]
+      stopping*: bool
 
-  SigilThreadPoolPtr* = ptr SigilThreadPool
+    SigilThreadPoolPtr* = ptr SigilThreadPool
 
 proc actorRef(actor: WeakRef[AgentActor]): WeakRef[Agent] =
   actor.toKind(Agent)
