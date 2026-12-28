@@ -18,7 +18,7 @@ var nativeBuild = initNativeDynlibBuildConfig(
   bindingsPath = exampleDir / "build" / "counter_abi.nim",
 )
 nativeBuild.nimArgs = sharedNimArgs & @["--path:" & sigilsDir]
-when defined(features.sigils.ipc):
+when defined(features.sigils.ipc) and (defined(features.sigils.chronos) or defined(features.sigils.httpChronos)):
   when defined(macosx):
     nativeBuild.linkerArgs.add "-L" & gorge("brew --prefix openssl@3").strip / "lib"
   nativeBuild.linkerArgs.add @["-lssl", "-lcrypto"]

@@ -3,6 +3,7 @@ import sigils/[reactive, collections]
 import sigils/rpcs/[router, json/jrFraming]
 when defined(features.sigils.ipc):
   import sigils/rpcs/[cborRpc, cbor/crFraming]
+when defined(features.sigils.ipc) and (defined(features.sigils.chronos) or defined(features.sigils.httpChronos)):
   import sigils/ipc/chronosTransport
   import sigils/http/experimental/openssl/tlsstream as sigilsTls
 from ./counterparts import resetRequested
@@ -58,7 +59,7 @@ proc requireHiddenAdoption*(counter: Counter) =
   discard counter.adopt(HiddenCounterProtocol)
 
 proc rejectSharedMove*() =
-  let worker = newSigilThread()
+  let worker = getCurrentSigilThread()
   var actor = AgentActor()
   let alias = actor
   discard actor.moveToThread(worker)
@@ -94,30 +95,30 @@ proc raiseSigilsError*(kind: int) =
     when defined(features.sigils.ipc):
       raise newException(CborRpcFrameError, "cbor frame")
   of 10:
-    when defined(features.sigils.ipc):
+    when defined(features.sigils.ipc) and (defined(features.sigils.chronos) or defined(features.sigils.httpChronos)):
       raise newException(IpcConnectionError, "ipc connection")
   of 11:
-    when defined(features.sigils.ipc):
+    when defined(features.sigils.ipc) and (defined(features.sigils.chronos) or defined(features.sigils.httpChronos)):
       let error = newException(IpcRemoteError, "ipc remote")
       error.code = 456
       raise error
   of 12:
-    when defined(features.sigils.ipc):
+    when defined(features.sigils.ipc) and (defined(features.sigils.chronos) or defined(features.sigils.httpChronos)):
       raise newException(sigilsTls.TLSStreamError, "tls stream")
   of 13:
-    when defined(features.sigils.ipc):
+    when defined(features.sigils.ipc) and (defined(features.sigils.chronos) or defined(features.sigils.httpChronos)):
       raise newException(sigilsTls.TLSStreamHandshakeError, "tls handshake")
   of 14:
-    when defined(features.sigils.ipc):
+    when defined(features.sigils.ipc) and (defined(features.sigils.chronos) or defined(features.sigils.httpChronos)):
       raise newException(sigilsTls.TLSStreamInitError, "tls init")
   of 15:
-    when defined(features.sigils.ipc):
+    when defined(features.sigils.ipc) and (defined(features.sigils.chronos) or defined(features.sigils.httpChronos)):
       raise newException(sigilsTls.TLSStreamReadError, "tls read")
   of 16:
-    when defined(features.sigils.ipc):
+    when defined(features.sigils.ipc) and (defined(features.sigils.chronos) or defined(features.sigils.httpChronos)):
       raise newException(sigilsTls.TLSStreamWriteError, "tls write")
   of 17:
-    when defined(features.sigils.ipc):
+    when defined(features.sigils.ipc) and (defined(features.sigils.chronos) or defined(features.sigils.httpChronos)):
       let error = newException(sigilsTls.TLSStreamProtocolError, "tls protocol")
       error.errCode = 789
       raise error

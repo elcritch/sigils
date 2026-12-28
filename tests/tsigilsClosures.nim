@@ -193,3 +193,60 @@ suite "agent closure slots (-d:sigilsClosures)":
     source = nil
     check receiver.listening.len == 0
     check not conn.disconnect()
+
+  test "receiver teardown can remove another subscription from the same source":
+    proc connectBoth(source, receiver: ClosureFlagCounter) =
+      let owned = ClosureFlagCounter()
+      discard connectTo(source, valueChanged, owned) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value
+      discard connectTo(source, valueChanged, receiver) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value + owned.value
+
+    let source = ClosureFlagCounter()
+    var receiver = ClosureFlagCounter()
+    connectBoth(source, receiver)
+    check source.subcriptions.len == 2
+    receiver = nil
+    check source.subcriptions.len == 0
+
+  test "actor teardown releases captured receivers outside its lock":
+    proc connectBoth(source: ClosureActor, receiver: ClosureFlagCounter) =
+      let owned = ClosureFlagCounter()
+      discard connectTo(source, valueChanged, owned) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value
+      discard connectTo(source, valueChanged, receiver) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value + owned.value
+
+    let source = ClosureActor()
+    var receiver = ClosureFlagCounter()
+    connectBoth(source, receiver)
+    check source.subcriptions.len == 2
+    receiver = nil
+    check source.subcriptions.len == 0
+
+  test "actor disconnect releases captured receivers outside its lock":
+    proc connectBoth(source: ClosureActor, receiver: ClosureFlagCounter) =
+      let owned = ClosureFlagCounter()
+      discard connectTo(source, valueChanged, owned) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value
+      discard connectTo(source, valueChanged, receiver) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value + owned.value
+
+    let source = ClosureActor()
+    let receiver = ClosureFlagCounter()
+    connectBoth(source, receiver)
+    source.delSubscription(signalName(valueChanged), receiver, AgentProc(nil))
+    check source.subcriptions.len == 0
+    check receiver.listening.len == 0

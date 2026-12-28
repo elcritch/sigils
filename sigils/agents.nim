@@ -225,16 +225,29 @@ proc removeSubscriptionAt(subs: var seq[SubscriptionEntry], idx: int) =
       wasMoved(subs[last])
     subs.setLen(last)
 
-method removeSubscriptionsFor*(
-    self: Agent, subscriber: WeakRef[Agent]
-) {.base, gcsafe, raises: [].} =
+proc retainSubscriptionEnvironment*(subscription: Subscription,
+    retained: var seq[SlotEnv]) {.inline, gcsafe, raises: [].} =
+  ## Release captured objects after subscription scans and actor locks finish.
+  when not sigilsSlotEnvDisabled:
+    if not subscription.env.isNil:
+      retained.add(subscription.env)
+
+proc removeSubscriptionsForRetaining*(self: Agent, subscriber: WeakRef[Agent],
+    retained: var seq[SlotEnv]) {.gcsafe, raises: [].} =
   debugPrint "   removeSubscriptionsFor:agent: ", " self:id: ",
       $self.unsafeWeakRef()
-  ## Route's an rpc request.
   for idx in countdown(self.subcriptions.len() - 1, 0):
     debugPrint "   removeSubscriptionsFor subs sig: ", $self.subcriptions[idx].signal
     if self.subcriptions[idx].subscription.tgt == subscriber:
+      self.subcriptions[idx].subscription.retainSubscriptionEnvironment(retained)
       self.subcriptions.removeSubscriptionAt(idx)
+
+method removeSubscriptionsFor*(
+    self: Agent, subscriber: WeakRef[Agent]
+) {.base, gcsafe, raises: [].} =
+  var retained: seq[SlotEnv]
+  defer: reset(retained)
+  self.removeSubscriptionsForRetaining(subscriber, retained)
 
 method unregisterSubscriber*(
     self: Agent, listener: WeakRef[Agent]
@@ -637,10 +650,13 @@ method delSubscription*(
     self: Agent, sig: SigilName, tgt: WeakRef[Agent], slot: AgentProc
 ) {.base, gcsafe, raises: [].} =
   var deleted = false
+  var retained: seq[SlotEnv]
+  defer: reset(retained)
   for idx in self.subscriptionIndicesReversed(sig):
     if self.subcriptions[idx].subscription.tgt == tgt and
         (slot == nil or self.subcriptions[idx].subscription.packedSlot == slot):
       deleted = true
+      self.subcriptions[idx].subscription.retainSubscriptionEnvironment(retained)
       self.subcriptions.removeSubscriptionAt(idx)
 
   if deleted:
@@ -650,9 +666,12 @@ method delSubscription*(
     self: Agent, sig: SigilName, subscription: Subscription
 ) {.base, gcsafe, raises: [].} =
   var deleted = false
+  var retained: seq[SlotEnv]
+  defer: reset(retained)
   for idx in self.subscriptionIndicesReversed(sig):
     if self.subcriptions[idx].subscription.sameSubscription(subscription):
       deleted = true
+      self.subcriptions[idx].subscription.retainSubscriptionEnvironment(retained)
       self.subcriptions.removeSubscriptionAt(idx)
 
   if deleted:

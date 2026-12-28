@@ -3,6 +3,8 @@
 - Fix a crash when destroying a receiver frees another source it listens to. This
   happened when a connection's closure held the last reference to that source.
 - Run connection cleanup when a plain `Agent()` is destroyed.
+- Defer release of removed closure environments until subscription scans and
+  actor locks finish, so nested teardown can safely remove another subscription.
 - Raise catchable `IsolationError` when `moveToThread` cannot move a shared actor.
 - Preserve Sigils exception and built-in subclass identities across Binny
   native-library boundaries.

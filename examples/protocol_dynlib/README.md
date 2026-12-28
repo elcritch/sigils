@@ -47,7 +47,8 @@ retains its message across the library boundary, that failed calls do not emit
 signals, and that later calls still succeed. Other producer calls check typed
 handling of `UnhandledSelectorError`, `ProtocolConformanceError`, and
 `IsolationError` with separate Sigils installations. The IPC-enabled variant
-also covers CBOR, IPC, and experimental TLS errors. Runtime subtype checks
+also covers CBOR errors. Enabling both IPC and Chronos adds IPC transport and
+experimental OpenSSL TLS errors. Runtime subtype checks
 cover reactive values, collections, timers, and proxies. Both builds use ARC
 and `-d:useMalloc`.
 
@@ -56,3 +57,10 @@ Binny bridges `CatchableError` from selected native exports. Producer-side
 local Nim 2.4.4 test, a producer `doAssert` returned to the consumer without
 reporting the failure. Validate recoverable input with a catchable exception
 before it reaches an assertion or another defect.
+
+To run all the exception checks, install the additional features and the
+OpenSSL development libraries, then run `testDynlib` as above.
+
+```sh
+atlas --feature=binny --feature=ipc --feature=chronos install
+```

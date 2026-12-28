@@ -3,6 +3,7 @@ import sigils/[reactive, collections]
 import sigils/rpcs/[router, json/jrFraming]
 when defined(features.sigils.ipc):
   import sigils/rpcs/[cborRpc, cbor/crFraming]
+when defined(features.sigils.ipc) and (defined(features.sigils.chronos) or defined(features.sigils.httpChronos)):
   import sigils/ipc/chronosTransport
   import sigils/http/experimental/openssl/tlsstream as sigilsTls
 import std/strutils
@@ -117,6 +118,7 @@ block sigilsExceptionTypes:
   when defined(features.sigils.ipc):
     checkBridge(8, CborRpcProtocolError, "cbor protocol")
     checkBridge(9, CborRpcFrameError, "cbor frame")
+  when defined(features.sigils.ipc) and (defined(features.sigils.chronos) or defined(features.sigils.httpChronos)):
     checkBridge(10, IpcConnectionError, "ipc connection")
     try:
       raiseSigilsError(11)

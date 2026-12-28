@@ -35,8 +35,23 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libssl-dev
           atlas init
+          atlas --feature=binny install
+      - name: Test base features
+        working-directory: examples/protocol_dynlib
+        env:
+          BINNY_PATH: ${{ github.workspace }}/deps/binny
+        run: nim --path:"$BINNY_PATH" testDynlib
+      - name: Install IPC dependencies
+        run: atlas --feature=binny --feature=ipc install
+      - name: Test IPC without Chronos
+        working-directory: examples/protocol_dynlib
+        env:
+          BINNY_PATH: ${{ github.workspace }}/deps/binny
+        run: nim --path:"$BINNY_PATH" testDynlib
+      - name: Install Chronos dependencies
+        run: |
           atlas --feature=binny --feature=ipc --feature=chronos install
-      - name: Test separate producer and consumer
+      - name: Test IPC, Chronos and TLS
         working-directory: examples/protocol_dynlib
         env:
           BINNY_PATH: ${{ github.workspace }}/deps/binny

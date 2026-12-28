@@ -204,10 +204,12 @@ method removeSubscriptionsFor*(
   debugPrint "   removeSubscriptionsFor:proxy:ready: self:id: ",
       $self.unsafeWeakRef()
   var sigs: HashSet[SigilName] = initHashSet[SigilName]()
+  var retained: seq[SlotEnv]
+  defer: reset(retained)
   withLock self.lock:
     for item in self.subcriptions:
       sigs.incl(item.signal)
-    procCall removeSubscriptionsFor(Agent(self), subscriber)
+    self.removeSubscriptionsForRetaining(subscriber, retained)
   self.removeForwarded(sigs)
 
 method unregisterSubscriber*(
