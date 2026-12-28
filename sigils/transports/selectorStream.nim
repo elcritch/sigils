@@ -1,29 +1,31 @@
+import ../private/typeidentity
 ## Nonblocking TCP streams owned by a Sigils selector scheduler.
 ## All operations and signals must run on the owning scheduler thread.
 
 import std/[net, nativesockets, os, selectors, times]
 import ../[agents, core, threadSelectors]
 
-type
-  SelectorStream* = ref object of Agent
-    thread: SigilSelectorThreadPtr
-    socket: Socket
-    event: SigilSocketEvent
-    output: string
-    maxQueuedBytes: int
-    connecting: bool
-    deadline: SigilTimer
-    readPaused: bool
-    closing: bool
-    closed: bool
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "transports/selectorStream.nim", ["SelectorStream", "SelectorListener"]):
+  type
+    SelectorStream* = ref object of Agent
+      thread: SigilSelectorThreadPtr
+      socket: Socket
+      event: SigilSocketEvent
+      output: string
+      maxQueuedBytes: int
+      connecting: bool
+      deadline: SigilTimer
+      readPaused: bool
+      closing: bool
+      closed: bool
 
-  SelectorListener* = ref object of Agent
-    thread: SigilSelectorThreadPtr
-    socket: Socket
-    domain: Domain
-    event: SigilSocketEvent
-    maxQueuedBytes: int
-    closed: bool
+    SelectorListener* = ref object of Agent
+      thread: SigilSelectorThreadPtr
+      socket: Socket
+      domain: Domain
+      event: SigilSocketEvent
+      maxQueuedBytes: int
+      closed: bool
 
 proc streamConnected*(stream: SelectorStream) {.signal.}
 proc streamData*(stream: SelectorStream, data: string) {.signal.}

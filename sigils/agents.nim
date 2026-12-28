@@ -38,7 +38,8 @@ const
     defined(sigilsNoClosureSlotEnv)
   sigilsSubscriptionBinarySearchThreshold {.intdefine.} = 16
 
-binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "agents.nim", ["AgentObj", "Agent"]):
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "agents.nim",
+    ["AgentObj", "Agent", "AgentCloneDefect", "SlotEnv"]):
   type
     AgentProc* = proc(context: Agent, params: SigilParams) {.nimcall.}
     LocalAgentProc* = proc(context: Agent, params: pointer) {.nimcall.}
@@ -122,12 +123,15 @@ binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "agents.nim", ["AgentObj", "Age
     SignalTypes* = distinct object
     LocalSignalTypes* = distinct object
 
-type SubscriptionEntry* = tuple[signal: SigilName, subscription: Subscription]
+# Bind the base hook before using Agent in any operation that generates hooks.
+proc `=destroy`*(agentObj: AgentObj) {.forbids: [DestructorUnsafe].}
 
 proc `=destroy`*(delivery: var AgentDelivery) =
   `=destroy`(delivery.remote)
   `=destroy`(delivery.owner)
   deinitLock(delivery.lock)
+
+type SubscriptionEntry* = tuple[signal: SigilName, subscription: Subscription]
 
 var endpointInitLock: Lock
 initLock(endpointInitLock)
@@ -222,16 +226,36 @@ proc removeSubscriptionAt(subs: var seq[SubscriptionEntry], idx: int) =
       wasMoved(subs[last])
     subs.setLen(last)
 
-method removeSubscriptionsFor*(
-    self: Agent, subscriber: WeakRef[Agent]
-) {.base, gcsafe, raises: [].} =
+type RetainedSlotEnvironments* = object
+  first: SlotEnv
+  additional: seq[SlotEnv]
+
+proc retainSubscriptionEnvironment*(subscription: Subscription,
+    retained: var RetainedSlotEnvironments) {.inline, gcsafe, raises: [].} =
+  ## Release captured objects after subscription scans and actor locks finish.
+  when not sigilsSlotEnvDisabled:
+    if not subscription.env.isNil:
+      if retained.first.isNil:
+        retained.first = subscription.env
+      else:
+        retained.additional.add(subscription.env)
+
+proc removeSubscriptionsForRetaining*(self: Agent, subscriber: WeakRef[Agent],
+    retained: var RetainedSlotEnvironments) {.gcsafe, raises: [].} =
   debugPrint "   removeSubscriptionsFor:agent: ", " self:id: ",
       $self.unsafeWeakRef()
-  ## Route's an rpc request.
   for idx in countdown(self.subcriptions.len() - 1, 0):
     debugPrint "   removeSubscriptionsFor subs sig: ", $self.subcriptions[idx].signal
     if self.subcriptions[idx].subscription.tgt == subscriber:
+      self.subcriptions[idx].subscription.retainSubscriptionEnvironment(retained)
       self.subcriptions.removeSubscriptionAt(idx)
+
+method removeSubscriptionsFor*(
+    self: Agent, subscriber: WeakRef[Agent]
+) {.base, gcsafe, raises: [].} =
+  var retained: RetainedSlotEnvironments
+  defer: reset(retained)
+  self.removeSubscriptionsForRetaining(subscriber, retained)
 
 method unregisterSubscriber*(
     self: Agent, listener: WeakRef[Agent]
@@ -245,8 +269,15 @@ method unregisterSubscriber*(
 template unsubscribeFrom*(self: WeakRef[Agent], listening: HashSet[WeakRef[Agent]]) =
   ## unsubscribe myself from agents I'm subscribed (listening) to
   debugPrint "   unsubscribeFrom:cnt: ", $listening.len(), " self: {$self}"
+  # Removing a subscription can release its closure environment, and with it other
+  # sources. Those unregister from `listening` as they are destroyed, so walk a
+  # snapshot and skip the ones that are already gone.
+  var sources = newSeqOfCap[WeakRef[Agent]](listening.len())
   for agent in listening:
-    agent[].removeSubscriptionsFor(self)
+    sources.add(agent)
+  for agent in sources:
+    if agent in listening:
+      agent[].removeSubscriptionsFor(self)
 
 template removeSubscriptions*(
     agent: WeakRef[Agent], subcriptions: seq[tuple[signal: SigilName,
@@ -627,10 +658,13 @@ method delSubscription*(
     self: Agent, sig: SigilName, tgt: WeakRef[Agent], slot: AgentProc
 ) {.base, gcsafe, raises: [].} =
   var deleted = false
+  var retained: RetainedSlotEnvironments
+  defer: reset(retained)
   for idx in self.subscriptionIndicesReversed(sig):
     if self.subcriptions[idx].subscription.tgt == tgt and
         (slot == nil or self.subcriptions[idx].subscription.packedSlot == slot):
       deleted = true
+      self.subcriptions[idx].subscription.retainSubscriptionEnvironment(retained)
       self.subcriptions.removeSubscriptionAt(idx)
 
   if deleted:
@@ -640,9 +674,12 @@ method delSubscription*(
     self: Agent, sig: SigilName, subscription: Subscription
 ) {.base, gcsafe, raises: [].} =
   var deleted = false
+  var retained: RetainedSlotEnvironments
+  defer: reset(retained)
   for idx in self.subscriptionIndicesReversed(sig):
     if self.subcriptions[idx].subscription.sameSubscription(subscription):
       deleted = true
+      self.subcriptions[idx].subscription.retainSubscriptionEnvironment(retained)
       self.subcriptions.removeSubscriptionAt(idx)
 
   if deleted:

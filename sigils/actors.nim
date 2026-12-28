@@ -82,8 +82,10 @@ method removeSubscriptionsFor*(
     self: AgentActor, subscriber: WeakRef[Agent]
 ) {.gcsafe, raises: [].} =
   self.ensureActorReady()
+  var retained: RetainedSlotEnvironments
+  defer: reset(retained)
   withLock self.lock:
-    procCall removeSubscriptionsFor(Agent(self), subscriber)
+    self.removeSubscriptionsForRetaining(subscriber, retained)
 
 method unregisterSubscriber*(
     self: AgentActor, listener: WeakRef[Agent]
@@ -179,11 +181,14 @@ method delSubscription*(
 
   var removed = false
   var stillListening = false
+  var retained: RetainedSlotEnvironments
+  defer: reset(retained)
   withLock self.lock:
     for idx in countdown(self.subcriptions.high, 0):
       let item = self.subcriptions[idx]
       if item.signal == sig and item.subscription.tgt == tgt and
           (slot.isNil or item.subscription.packedSlot == slot):
+        item.subscription.retainSubscriptionEnvironment(retained)
         item.subscription.invalidateConnectionState()
         self.subcriptions.delete(idx)
         removed = true
@@ -199,10 +204,13 @@ method delSubscription*(
   self.ensureActorReady()
   var removed = false
   var stillListening = false
+  var retained: RetainedSlotEnvironments
+  defer: reset(retained)
   withLock self.lock:
     for idx in countdown(self.subcriptions.high, 0):
       let item = self.subcriptions[idx]
       if item.signal == sig and item.subscription.sameSubscription(subscription):
+        item.subscription.retainSubscriptionEnvironment(retained)
         item.subscription.invalidateConnectionState()
         self.subcriptions.delete(idx)
         removed = true

@@ -1,3 +1,4 @@
+import private/typeidentity
 import std/locks
 import std/options
 import threading/channels
@@ -11,12 +12,13 @@ import threadBase
 export isolateutils
 export threadBase
 
-type
-  SigilThreadDefault* = object of SigilThread
-    inputs*: SigilChan
-    thr*: Thread[ptr SigilThreadDefault]
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "threadDefault.nim", ["SigilThreadDefault"]):
+  type
+    SigilThreadDefault* = object of SigilThread
+      inputs*: SigilChan
+      thr*: Thread[ptr SigilThreadDefault]
 
-  SigilThreadDefaultPtr* = ptr SigilThreadDefault
+    SigilThreadDefaultPtr* = ptr SigilThreadDefault
 
 method send*(
     thread: SigilThreadDefaultPtr, msg: sink ThreadSignal,

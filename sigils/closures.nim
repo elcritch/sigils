@@ -1,3 +1,4 @@
+import private/typeidentity
 import signals
 import slots
 import agents
@@ -5,9 +6,11 @@ import std/macros
 
 export signals, slots, agents
 
-type ClosureAgent*[T] = ref object of Agent
-  rawEnv: pointer
-  rawProc: pointer
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "closures.nim", ["ClosureAgent"]):
+  type
+    ClosureAgent*[T] = ref object of Agent
+      rawEnv: pointer
+      rawProc: pointer
 
 when not sigilsSlotEnvDisabled:
   type SlotConnection* = object
@@ -136,6 +139,9 @@ macro closureSlotImpl(fnSig, fnInst: typed) =
         `fnCall2`
 
 when not sigilsSlotEnvDisabled:
+  type ReceiverSlotEnvironment[F] = ref object of SlotEnv
+    fn: F
+
   macro receiverClosureTyp(target: typed, blk: typed) =
     ## Figure out the signal type and receiver type from a receiver-bound closure.
     var
@@ -195,8 +201,7 @@ when not sigilsSlotEnvDisabled:
         argIdx.inc()
 
     result = quote:
-      type `envType` = ref object of SlotEnv
-        fn: typeof(`fnInst`)
+      type `envType` = ReceiverSlotEnvironment[typeof(`fnInst`)]
 
       let `slotEnv`: SlotEnv = `envType`(fn: `fnInst`)
 

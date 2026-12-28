@@ -1,3 +1,4 @@
+import ../private/typeidentity
 ## Queued streaming HTTP downloads on a ``SigilChronosThread``.
 ## HTTPS uses the project's selected Chronos TLS stream.
 
@@ -16,16 +17,17 @@ export
       DownloadQueueFull,
   InvalidDownloadRequest, DownloadBodyTooLarge, DownloadMethod, DownloadOptions
 
-type
-  ChronosDownloadTask = ref object
-    future: Future[void].Raising([])
-    cancelled: bool
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "http/chronosDownloads.nim", ["ChronosDownloadQueue"]):
+  type
+    ChronosDownloadTask = ref object
+      future: Future[void].Raising([])
+      cancelled: bool
 
-  ChronosDownloadQueue* = ref object of AgentActor
-    pending: Deque[DownloadRequest]
-    active: Table[uint64, ChronosDownloadTask]
-    maxActive, maxPending, maxBody: int
-    closed, pumping: bool
+    ChronosDownloadQueue* = ref object of AgentActor
+      pending: Deque[DownloadRequest]
+      active: Table[uint64, ChronosDownloadTask]
+      maxActive, maxPending, maxBody: int
+      closed, pumping: bool
 
 proc downloadResponseUrl*(queue: ChronosDownloadQueue, id: uint64,
     url: string) {.signal.}

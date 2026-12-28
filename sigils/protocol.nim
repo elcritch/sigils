@@ -1,3 +1,4 @@
+import private/typeidentity
 import std/[isolation, strutils, syncio, tables]
 import cloneutils
 import features
@@ -35,9 +36,10 @@ else:
     else:
       a.len == b.len and equalMem(addr a.data[0], addr b.data[0], a.len)
 
-type
-  SigilRpcEncodeError* = object of CatchableError ## Remote RPC encode failure.
-  SigilRpcDecodeError* = object of CatchableError ## Remote RPC decode failure.
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "protocol.nim", ["SigilRpcEncodeError", "SigilRpcDecodeError"]):
+  type
+    SigilRpcEncodeError* = object of CatchableError ## Remote RPC encode failure.
+    SigilRpcDecodeError* = object of CatchableError ## Remote RPC decode failure.
 
 when defined(features.sigils.ipc):
   type
@@ -103,9 +105,11 @@ type
     code*: FastErrorCodes
     msg*: string # trace*: seq[(string, string, int)]
 
-type
-  ConversionError* = object of CatchableError
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "protocol.nim", ["ConversionError"]):
+  type
+    ConversionError* = object of CatchableError
 
+type
   SigilErrorStackTrace* = object
     code*: int
     msg*: string

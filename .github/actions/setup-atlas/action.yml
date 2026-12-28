@@ -1,0 +1,31 @@
+name: Set up Atlas and Nim
+description: Install Atlas and a workspace-local Nim environment
+inputs:
+  nim-version:
+    description: Nim version to install
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Install Atlas on Linux
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        curl -fsSL --retry 3 https://github.com/nim-lang/atlas/releases/download/0.17.5/atlas-linux-amd64.tar.gz -o "$RUNNER_TEMP/atlas.tar.gz"
+        tar -xzf "$RUNNER_TEMP/atlas.tar.gz" -C "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/atlas-linux-amd64" >> "$GITHUB_PATH"
+    - name: Install Atlas on Windows
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $archive = Join-Path $env:RUNNER_TEMP 'atlas.zip'
+        Invoke-WebRequest -Uri 'https://github.com/nim-lang/atlas/releases/download/0.17.5/atlas-windows-amd64.zip' -OutFile $archive
+        Expand-Archive -Path $archive -DestinationPath $env:RUNNER_TEMP
+        Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $env:RUNNER_TEMP 'atlas-windows-amd64')
+    - name: Install Nim environment
+      shell: bash
+      env:
+        NIM_VERSION: ${{ inputs.nim-version }}
+      run: |
+        atlas init
+        atlas env "$NIM_VERSION" --binary --github-path

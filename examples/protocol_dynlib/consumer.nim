@@ -1,4 +1,12 @@
-import sigils/[actors, core, selectors]
+import sigils/[actors, core, selectors, threads]
+import sigils/[reactive, collections]
+import sigils/rpcs/[router, json/jrFraming]
+when defined(features.sigils.ipc):
+  import sigils/rpcs/[cborRpc, cbor/crFraming]
+when defined(features.sigils.ipc) and (defined(features.sigils.chronos) or defined(features.sigils.httpChronos)):
+  import sigils/ipc/chronosTransport
+  import sigils/http/experimental/openssl/tlsstream as sigilsTls
+import std/strutils
 import counter
 import counter_contract as contract
 
@@ -36,10 +44,103 @@ doAssert not AgentActor(source).ready
 emit source.ping()
 doAssert AgentActor(source).ready
 
+block sigilsSubclassIdentity:
+  doAssert newSigilsSubclass(0) of SigilEffect
+  doAssert newSigilsSubclass(0) of SigilBase
+  doAssert newSigilsSubclass(1) of Sigil[int]
+  doAssert newSigilsSubclass(2) of CollectionSource
+  doAssert newSigilsSubclass(3) of CollectionValue[int]
+  doAssert newSigilsSubclass(4) of SigilTimer
+  doAssert newSigilsSubclass(4) of SigilThreadEvent
+  doAssert newSigilsSubclass(5) of AgentProxyShared
+  doAssert newSlotEnvironment() of SlotEnv
+
 let a = newCounter()
 let b: DynamicAgent = newCounter()
 discard b.withProtocol(CountingByTens)
 let observer = Observer()
+
+block exceptionBridge:
+  let checked = newCounter()
+  let checkedObserver = Observer()
+  connect(checked, changed, checkedObserver, record)
+  doAssert checkedIncrement(checked, 2) == 2
+  doAssert checkedObserver.value == 2
+  for _ in 0 .. 2:
+    try:
+      discard checkedIncrement(checked, -1)
+      doAssert false, "expected ValueError"
+    except ValueError as error:
+      doAssert error.msg == "increment must be nonnegative"
+    doAssert checkedObserver.value == 2
+  try:
+    discard checkedIncrement(default(Counter), 1)
+    doAssert false, "expected ValueError"
+  except ValueError as error:
+    doAssert error.msg == "counter must not be nil"
+  try:
+    discard requireHiddenValue(checked)
+    doAssert false, "expected UnhandledSelectorError"
+  except UnhandledSelectorError as error:
+    doAssert error.msg == "unhandled selector: hiddenValue"
+  try:
+    requireHiddenAdoption(checked)
+    doAssert false, "expected ProtocolConformanceError"
+  except ProtocolConformanceError as error:
+    doAssert error.msg == "cannot adopt protocol HiddenCounterProtocol; " &
+      "missing required selector: hiddenValue"
+  try:
+    rejectSharedMove()
+    doAssert false, "expected IsolationError"
+  except IsolationError as error:
+    doAssert error.msg.startsWith("agent must be unique")
+  doAssert checkedIncrement(checked, 3) == 5
+  doAssert checkedObserver.value == 5
+
+block sigilsExceptionTypes:
+  template checkBridge(kind: int, errorType: typedesc, message: string) =
+    try:
+      raiseSigilsError(kind)
+      doAssert false, "expected " & $errorType
+    except errorType as error:
+      doAssert error.msg == message
+
+  checkBridge(0, AgentSlotError, "agent slot")
+  checkBridge(1, SigilRpcEncodeError, "encode")
+  checkBridge(2, SigilRpcDecodeError, "decode")
+  checkBridge(3, ConversionError, "conversion")
+  checkBridge(4, MessageQueueFullError, "queue full")
+  checkBridge(5, UnableToSubscribe, "subscribe")
+  try:
+    raiseSigilsError(6)
+    doAssert false, "expected RpcRouteError"
+  except RpcRouteError as error:
+    doAssert error.msg == "route"
+    doAssert error.code == 123
+  checkBridge(7, JsonRpcFrameError, "json frame")
+  when defined(features.sigils.ipc):
+    checkBridge(8, CborRpcProtocolError, "cbor protocol")
+    checkBridge(9, CborRpcFrameError, "cbor frame")
+  when defined(features.sigils.ipc) and (defined(features.sigils.chronos) or defined(features.sigils.httpChronos)):
+    checkBridge(10, IpcConnectionError, "ipc connection")
+    try:
+      raiseSigilsError(11)
+      doAssert false, "expected IpcRemoteError"
+    except IpcRemoteError as error:
+      doAssert error.msg == "ipc remote"
+      doAssert error.code == 456
+    checkBridge(12, sigilsTls.TLSStreamError, "tls stream")
+    checkBridge(13, sigilsTls.TLSStreamHandshakeError, "tls handshake")
+    checkBridge(14, sigilsTls.TLSStreamInitError, "tls init")
+    checkBridge(15, sigilsTls.TLSStreamReadError, "tls read")
+    checkBridge(16, sigilsTls.TLSStreamWriteError, "tls write")
+    try:
+      raiseSigilsError(17)
+      doAssert false, "expected TLSStreamProtocolError"
+    except sigilsTls.TLSStreamProtocolError as error:
+      doAssert error.msg == "tls protocol"
+      doAssert error.errCode == 789
+
 connect(a, changed, observer, record)
 doAssert a.hasAdopted(CounterProtocol)
 doAssert unsafeAddr(counter.CounterProtocol) == unsafeAddr(

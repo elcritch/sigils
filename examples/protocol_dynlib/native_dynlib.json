@@ -7,11 +7,19 @@
     {"source": "producer.nim", "name": "newCounter*"},
     {"source": "producer.nim", "name": "newTextCounter"},
     {"source": "producer.nim", "name": "newSignalSource"},
+    {"source": "producer.nim", "name": "checkedIncrement"},
+    {"source": "producer.nim", "name": "requireHiddenValue"},
+    {"source": "producer.nim", "name": "requireHiddenAdoption"},
+    {"source": "producer.nim", "name": "rejectSharedMove"},
+    {"source": "producer.nim", "name": "raiseSigilsError"},
+    {"source": "producer.nim", "name": "newSigilsSubclass"},
+    {"source": "producer.nim", "name": "newSlotEnvironment"},
     {"source": "producer.nim", "name": "countingByTensImplementation"},
     {"source": "producer.nim", "name": "requestReset"}
   ],
   "typeImports": [
     {"name": "Agent", "module": "sigils/agents", "subclassable": true},
+    {"name": "SlotEnv", "module": "sigils/agents", "subclassable": true},
     {"name": "DynamicAgent", "module": "sigils/selectors", "subclassable": true},
     {"name": "ProtocolImplementation", "module": "sigils/selectors"}
   ],

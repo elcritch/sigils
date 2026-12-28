@@ -29,6 +29,7 @@ proc `=destroy`(source: var typeof(ClosureFlagSource()[])) =
 proc valueChanged(self: ClosureFlagCounter, value: int) {.signal.}
 proc valueChanged(self: ClosureFlagSource, value: int) {.signal.}
 proc valueChanged(self: ClosureActor, value: int) {.signal.}
+proc valueChanged(self: Agent, value: int) {.signal.}
 proc trigger(self: AgentProxy[ClosureActor], value: int) {.signal.}
 proc trigger(self: ClosureActor, value: int) {.slot.} =
   emit self.valueChanged(value)
@@ -150,3 +151,130 @@ suite "agent closure slots (-d:sigilsClosures)":
     GC_fullCollect()
     check sourceDestroyed
     check not conn.disconnect()
+
+  test "destroying a receiver can free the sources it listens to":
+    proc buildChain(receiver: ClosureFlagCounter,
+        count: int): ClosureFlagCounter =
+      # Each connection owns the next source, so dropping one connection frees
+      # the rest of the chain.
+      result = ClosureFlagCounter()
+      var source = result
+      for index in 1 ..< count:
+        let next = ClosureFlagCounter()
+        closureScope:
+          let owned = next
+          discard connectTo(source, valueChanged, receiver) do(
+              self: ClosureFlagCounter, value: int
+          ):
+            self.value = value + ord(owned.isNil)
+        source = next
+      discard connectTo(source, valueChanged, receiver) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value
+
+    # The order of the sources follows their addresses, so try several chains.
+    for count in 2 .. 12:
+      for attempt in 1 .. 20:
+        var receiver = ClosureFlagCounter()
+        let first = buildChain(receiver, count)
+        check receiver.listening.len == count
+        receiver = nil
+        check not first.hasConnections()
+
+  test "destroying a plain agent unregisters it from its receiver":
+    let receiver = ClosureFlagCounter()
+    var source = Agent()
+    let conn = connectTo(source, valueChanged, receiver) do(
+        self: ClosureFlagCounter, value: int
+    ):
+      self.value = value
+    check receiver.listening.len == 1
+    source = nil
+    check receiver.listening.len == 0
+    check not conn.disconnect()
+
+  test "receiver teardown can remove another subscription from the same source":
+    proc connectBoth(source, receiver: ClosureFlagCounter) =
+      let owned = ClosureFlagCounter()
+      discard connectTo(source, valueChanged, owned) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value
+      discard connectTo(source, valueChanged, receiver) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value + owned.value
+
+    let source = ClosureFlagCounter()
+    var receiver = ClosureFlagCounter()
+    connectBoth(source, receiver)
+    check source.subcriptions.len == 2
+    receiver = nil
+    check source.subcriptions.len == 0
+
+  test "actor teardown releases captured receivers outside its lock":
+    proc connectBoth(source: ClosureActor, receiver: ClosureFlagCounter) =
+      let owned = ClosureFlagCounter()
+      discard connectTo(source, valueChanged, owned) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value
+      discard connectTo(source, valueChanged, receiver) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value + owned.value
+
+    let source = ClosureActor()
+    var receiver = ClosureFlagCounter()
+    connectBoth(source, receiver)
+    check source.subcriptions.len == 2
+    receiver = nil
+    check source.subcriptions.len == 0
+
+  test "actor disconnect releases captured receivers outside its lock":
+    proc connectBoth(source: ClosureActor, receiver: ClosureFlagCounter) =
+      let owned = ClosureFlagCounter()
+      discard connectTo(source, valueChanged, owned) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value
+      discard connectTo(source, valueChanged, receiver) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value + owned.value
+
+    let source = ClosureActor()
+    let receiver = ClosureFlagCounter()
+    connectBoth(source, receiver)
+    source.delSubscription(signalName(valueChanged), receiver, AgentProc(nil))
+    check source.subcriptions.len == 0
+    check receiver.listening.len == 0
+
+  test "multiple removed closures retain their captured receivers":
+    proc connectAll(source: ClosureActor, receiver: ClosureFlagCounter) =
+      let first = ClosureFlagCounter()
+      let second = ClosureFlagCounter()
+      discard connectTo(source, valueChanged, first) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value
+      discard connectTo(source, valueChanged, second) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value
+      discard connectTo(source, valueChanged, receiver) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.value = value + first.value
+      discard connectTo(source, valueChanged, receiver) do(
+          self: ClosureFlagCounter, value: int
+      ):
+        self.avg = value + second.value
+
+    let source = ClosureActor()
+    var receiver = ClosureFlagCounter()
+    connectAll(source, receiver)
+    check source.subcriptions.len == 4
+    receiver = nil
+    check source.subcriptions.len == 0

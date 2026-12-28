@@ -1,5 +1,15 @@
-## Unreleased
+## 0.45.0
 
+- Fix a crash when destroying a receiver frees another source it listens to. This
+  happened when a connection's closure held the last reference to that source.
+- Run connection cleanup when a plain `Agent()` is destroyed.
+- Defer release of removed closure environments until subscription scans and
+  actor locks finish, so nested teardown can safely remove another subscription.
+- Release receiver-bound closure captures correctly with Nim's incremental C
+  backend.
+- Raise catchable `IsolationError` when `moveToThread` cannot move a shared actor.
+- Preserve Sigils exception and built-in subclass identities across Binny
+  native-library boundaries.
 - Remove `sigils/smartptrs` and the re-exports of `UniquePtr` and `ConstPtr`.
   Import `threading/smartptrs` directly for those types. For shared ownership,
   import Thetos's `SharedPtr` from `sigils` or `thetos/sharedptr`.

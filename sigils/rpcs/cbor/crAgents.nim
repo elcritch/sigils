@@ -1,3 +1,4 @@
+import ../../private/typeidentity
 ## Sigils agents bridging CBOR-RPC transports and protocol dispatch schedulers.
 
 when not defined(features.sigils.cbor) and
@@ -11,25 +12,26 @@ import ../cborRpc
 
 export cborRpc
 
-type
-  CborRpcRequest* = object
-    ## One decoded transport frame received from a connection.
-    connectionId*: uint64
-    data*: string
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "rpcs/cbor/crAgents.nim", ["CborRpcIoAgent", "CborRpcDispatcher"]):
+  type
+    CborRpcRequest* = object
+      ## One decoded transport frame received from a connection.
+      connectionId*: uint64
+      data*: string
 
-  CborRpcResponse* = object
-    ## One encoded response destined for a transport connection.
-    connectionId*: uint64
-    data*: string
+    CborRpcResponse* = object
+      ## One encoded response destined for a transport connection.
+      connectionId*: uint64
+      data*: string
 
-  CborRpcIoAgent* = ref object of AgentActor
-    ## Movable extension point implemented by CBOR-RPC transports.
+    CborRpcIoAgent* = ref object of AgentActor
+      ## Movable extension point implemented by CBOR-RPC transports.
 
-  CborRpcDispatcher* = ref object of Agent
-    ## Application-thread owner of a CBOR-RPC router.
-    router*: CborRpcRouter
-    isListening*: bool
-    boundAddress*: string
+    CborRpcDispatcher* = ref object of Agent
+      ## Application-thread owner of a CBOR-RPC router.
+      router*: CborRpcRouter
+      isListening*: bool
+      boundAddress*: string
 
 proc cborRpcRequestReceived*(
     source: CborRpcIoAgent, request: CborRpcRequest

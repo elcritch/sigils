@@ -1,3 +1,4 @@
+import ../private/typeidentity
 ## Transport-independent routing between remote RPC calls and Sigils.
 
 import std/tables
@@ -10,11 +11,13 @@ const
   RpcInvalidParams* = -32602'i32
   RpcInternalError* = -32603'i32
 
-type
-  RpcRouteError* = object of CatchableError
-    ## A transport-independent RPC routing failure.
-    code*: int32
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "rpcs/router.nim", ["RpcRouteError"]):
+  type
+    RpcRouteError* = object of CatchableError
+      ## A transport-independent RPC routing failure.
+      code*: int32
 
+type
   RpcParamsDecoder* = proc(data: string): SigilParams {.nimcall.}
     ## Decode transport bytes into a local Sigils payload.
 

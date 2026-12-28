@@ -3,6 +3,7 @@ import std/isolation
 import thetos/sharedptr
 
 import weakrefs
+import private/typeidentity
 export isolation
 
 proc checkThreadSafety[T, V](field: T, parent: V) =
@@ -24,7 +25,9 @@ proc checkThreadSafety[T, V](field: T, parent: V) =
 template checkSignalThreadSafety*(sig: typed) =
   checkThreadSafety(sig, sig)
 
-type IsolationError* = object of CatchableError
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "isolateutils.nim", [
+    "IsolationError"]):
+  type IsolationError* = object of CatchableError
 
 import std/macros
 

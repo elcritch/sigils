@@ -1,3 +1,4 @@
+import ../../private/typeidentity
 ## LSP-compatible Content-Length framing for JSON-RPC messages.
 
 import std/[options, strutils, syncio]
@@ -9,10 +10,12 @@ const
   JsonRpcFrameReadSize* = 16 * 1024
   JsonRpcMaxHeaderSize = 16 * 1024
 
-type
-  JsonRpcFrameError* = object of CatchableError
-    ## Invalid, oversized, or truncated JSON-RPC transport framing.
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "rpcs/json/jrFraming.nim", ["JsonRpcFrameError"]):
+  type
+    JsonRpcFrameError* = object of CatchableError
+      ## Invalid, oversized, or truncated JSON-RPC transport framing.
 
+type
   JsonRpcFrameParser* = object
     ## Incremental parser for LSP ``Content-Length`` JSON-RPC frames.
     buffer: string

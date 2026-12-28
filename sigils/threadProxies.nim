@@ -1,3 +1,4 @@
+import private/typeidentity
 import std/sets
 import std/isolation
 import std/locks
@@ -8,15 +9,16 @@ import agents
 import core
 import threadBase
 
-type
-  AgentProxyShared* = ref object of AgentActor
-    remote*: WeakRef[AgentActor]
-    remoteThread*: SigilThreadPtr
-    homeThread*: SigilThreadPtr
-    forwarded*: HashSet[SigilName]
-    forwardingReady*: bool
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "threadProxies.nim", ["AgentProxyShared", "AgentProxy"]):
+  type
+    AgentProxyShared* = ref object of AgentActor
+      remote*: WeakRef[AgentActor]
+      remoteThread*: SigilThreadPtr
+      homeThread*: SigilThreadPtr
+      forwarded*: HashSet[SigilName]
+      forwardingReady*: bool
 
-  AgentProxy*[T] = ref object of AgentProxyShared
+    AgentProxy*[T] = ref object of AgentProxyShared
 
 proc `=destroy`*(obj: var typeof(AgentProxyShared()[])) =
   when defined(sigilsWeakRefPointer):
@@ -202,10 +204,12 @@ method removeSubscriptionsFor*(
   debugPrint "   removeSubscriptionsFor:proxy:ready: self:id: ",
       $self.unsafeWeakRef()
   var sigs: HashSet[SigilName] = initHashSet[SigilName]()
+  var retained: RetainedSlotEnvironments
+  defer: reset(retained)
   withLock self.lock:
     for item in self.subcriptions:
       sigs.incl(item.signal)
-    procCall removeSubscriptionsFor(Agent(self), subscriber)
+    self.removeSubscriptionsForRetaining(subscriber, retained)
   self.removeForwarded(sigs)
 
 method unregisterSubscriber*(
@@ -245,7 +249,7 @@ proc initProxy*[T](proxy: var AgentProxy[T],
   endpoint[].dispatch = dispatchProxy
   endpoint[].dispatchSubscription = dispatchProxySubscription
   when defined(sigilsDebug):
-    proxy.debugName = "proxy::" & agent.debugName
+    proxy.debugName = "proxy::" & agent[].debugName
 
 iterator findSubscribedTo(
     other: WeakRef[Agent], agent: WeakRef[Agent]
@@ -264,7 +268,7 @@ proc moveToThread*[T: AgentActor, R: SigilThread](
   debugPrint "moveToThread: ", $agentTy.unsafeWeakRef()
   if not isUniqueRef(agentTy):
     raise newException(
-      AccessViolationDefect,
+      IsolationError,
       "agent must be unique and not shared to be passed to another thread! " &
         "GC ref is: " & $agentTy.unsafeGcCount(),
     )

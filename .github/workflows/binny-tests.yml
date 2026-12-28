@@ -1,0 +1,42 @@
+name: Binny native-library tests
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  native-protocol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-atlas
+        with:
+          nim-version: '2.4.4'
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev
+          atlas --feature=binny install
+      - name: Test base features
+        working-directory: examples/protocol_dynlib
+        env:
+          BINNY_PATH: ${{ github.workspace }}/deps/binny
+        run: nim --path:"$BINNY_PATH" testDynlib
+      - name: Install IPC dependencies
+        run: atlas --feature=binny --feature=ipc install
+      - name: Test IPC without Chronos
+        working-directory: examples/protocol_dynlib
+        env:
+          BINNY_PATH: ${{ github.workspace }}/deps/binny
+        run: nim --path:"$BINNY_PATH" testDynlib
+      - name: Install Chronos dependencies
+        run: |
+          atlas --feature=binny --feature=ipc --feature=chronos install
+      - name: Test IPC, Chronos and TLS
+        working-directory: examples/protocol_dynlib
+        env:
+          BINNY_PATH: ${{ github.workspace }}/deps/binny
+        run: nim --path:"$BINNY_PATH" testDynlib

@@ -1,3 +1,4 @@
+import private/typeidentity
 import std/sets
 import std/isolation
 import std/options
@@ -19,42 +20,46 @@ export isolateutils
 
 const SigilTimerRepeat* = -1
 
-type
-  SigilThreadEvent* = ref object of Agent
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "threadBase.nim", ["MessageQueueFullError", "UnableToSubscribe"]):
+  type
+    MessageQueueFullError* = object of CatchableError
+    UnableToSubscribe* = object of CatchableError
 
-  SigilTimer* = ref object of SigilThreadEvent
-    duration*: Duration
-    count*: int = SigilTimerRepeat # -1 for repeat forever, N > 0 for N times
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "threadBase.nim", ["SigilThreadEvent", "SigilTimer", "SigilThreadAgent", "SigilThread"]):
+  type
+    SigilThreadEvent* = ref object of Agent
 
-  MessageQueueFullError* = object of CatchableError
-  UnableToSubscribe* = object of CatchableError
+    SigilTimer* = ref object of SigilThreadEvent
+      duration*: Duration
+      count*: int = SigilTimerRepeat # -1 for repeat forever, N > 0 for N times
 
-  BlockingKinds* {.pure.} = enum
-    Blocking
-    NonBlocking
 
-  SigilThreadAgent* = ref object of Agent
+    BlockingKinds* {.pure.} = enum
+      Blocking
+      NonBlocking
 
-  SigilThreadWakeCallback* = proc() {.closure, gcsafe, raises: [].}
-    ## Thread-safe, nonblocking notification called after a scheduler enqueue.
+    SigilThreadAgent* = ref object of Agent
 
-  SigilThread* = object of RootObj
-    threadId*: Atomic[int]
+    SigilThreadWakeCallback* = proc() {.closure, gcsafe, raises: [].}
+      ## Thread-safe, nonblocking notification called after a scheduler enqueue.
 
-    signaledLock*: Lock
-    signaled*: HashSet[WeakRef[AgentActor]]
+    SigilThread* = object of RootObj
+      threadId*: Atomic[int]
 
-    references*: Table[WeakRef[Agent], Agent]
-    agent*: SigilThreadAgent
-    exceptionHandler*: proc(e: ref Exception) {.gcsafe, nimcall.}
-    when defined(sigilsDebug):
-      debugName*: string
-    running*: Atomic[bool]
-    toCancel*: HashSet[SigilTimer]
-    wakeCallbacks: seq[SigilThreadWakeCallback]
-    hasWakeCallbacks: Atomic[bool]
+      signaledLock*: Lock
+      signaled*: HashSet[WeakRef[AgentActor]]
 
-  SigilThreadPtr* = ptr SigilThread
+      references*: Table[WeakRef[Agent], Agent]
+      agent*: SigilThreadAgent
+      exceptionHandler*: proc(e: ref Exception) {.gcsafe, nimcall.}
+      when defined(sigilsDebug):
+        debugName*: string
+      running*: Atomic[bool]
+      toCancel*: HashSet[SigilTimer]
+      wakeCallbacks: seq[SigilThreadWakeCallback]
+      hasWakeCallbacks: Atomic[bool]
+
+    SigilThreadPtr* = ptr SigilThread
 
 proc timeout*(timer: SigilTimer) {.signal.}
 

@@ -18,7 +18,8 @@ export signals
 proc raiseNilReceiver() {.noinline, noreturn.} =
   raise newException(NilReceiverDefect, "Sigils dispatch received a nil receiver")
 
-binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "selectors.nim", ["DynamicAgent"]):
+binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "selectors.nim",
+    ["DynamicAgent", "UnhandledSelectorError", "ProtocolConformanceError"]):
   type
     Selector*[A, R] = object
       ## A typed runtime method name.

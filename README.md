@@ -182,6 +182,8 @@ signal source preserves its local closure subscriptions and disconnect handles.
 Disconnect receiver-bound closures before moving their receiver; `moveToThread`
 rejects that move before changing the connections. Endpoint delivery also reports
 an error if it would have to send a receiver-bound environment to another thread.
+When another reference owns the actor, `moveToThread` raises `IsolationError`
+without moving it. Release the extra reference before retrying.
 
 `poll()` waits for a message; `pollAll()` processes messages until the queue is
 empty and returns. In a GUI, use `pollAll()` when the application loop wakes.
