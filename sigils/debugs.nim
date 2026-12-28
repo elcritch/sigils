@@ -1,6 +1,8 @@
 import std/terminal
-import std/locks
-import std/strformat
+when defined(sigilsDebugPrint) or defined(sigilsDebugQueue):
+  import std/locks
+when defined(sigilsDebugPrint):
+  import std/strformat
 
 when defined(sigilsDebugPrint) or defined(sigilsDebugQueue):
   var

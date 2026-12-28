@@ -43,8 +43,6 @@ when not sigilsSlotEnvDisabled:
       let res = rpcPack(true)
       result = SigilResponse(kind: Response, id: req.origin.int, result: res)
 
-from system/ansi_c import c_raise
-
 type AgentSlotError* = object of CatchableError
 
 proc checkSlotResponse(res: SigilResponse) =
