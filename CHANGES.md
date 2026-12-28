@@ -1,4 +1,4 @@
-## Unreleased
+## 0.44.2
 
 - Fix a crash when destroying a receiver frees another source it listens to. This
   happened when a connection's closure held the last reference to that source.
