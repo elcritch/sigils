@@ -1,4 +1,5 @@
-import sigils/[actors, core, selectors]
+import sigils/[actors, core, selectors, threads]
+import std/strutils
 import counter
 import counter_contract as contract
 
@@ -40,6 +41,44 @@ let a = newCounter()
 let b: DynamicAgent = newCounter()
 discard b.withProtocol(CountingByTens)
 let observer = Observer()
+
+block exceptionBridge:
+  let checked = newCounter()
+  let checkedObserver = Observer()
+  connect(checked, changed, checkedObserver, record)
+  doAssert checkedIncrement(checked, 2) == 2
+  doAssert checkedObserver.value == 2
+  for _ in 0 .. 2:
+    try:
+      discard checkedIncrement(checked, -1)
+      doAssert false, "expected ValueError"
+    except ValueError as error:
+      doAssert error.msg == "increment must be nonnegative"
+    doAssert checkedObserver.value == 2
+  try:
+    discard checkedIncrement(default(Counter), 1)
+    doAssert false, "expected ValueError"
+  except ValueError as error:
+    doAssert error.msg == "counter must not be nil"
+  try:
+    discard requireHiddenValue(checked)
+    doAssert false, "expected UnhandledSelectorError"
+  except UnhandledSelectorError as error:
+    doAssert error.msg == "unhandled selector: hiddenValue"
+  try:
+    requireHiddenAdoption(checked)
+    doAssert false, "expected ProtocolConformanceError"
+  except ProtocolConformanceError as error:
+    doAssert error.msg == "cannot adopt protocol HiddenCounterProtocol; " &
+      "missing required selector: hiddenValue"
+  try:
+    rejectSharedMove()
+    doAssert false, "expected IsolationError"
+  except IsolationError as error:
+    doAssert error.msg.startsWith("agent must be unique")
+  doAssert checkedIncrement(checked, 3) == 5
+  doAssert checkedObserver.value == 5
+
 connect(a, changed, observer, record)
 doAssert a.hasAdopted(CounterProtocol)
 doAssert unsafeAddr(counter.CounterProtocol) == unsafeAddr(

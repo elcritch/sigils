@@ -297,6 +297,20 @@ if paramCount() > 0:
   runCase()
 else:
   suite "thread lifetime and delivery regressions":
+    test "moving a shared actor raises IsolationError and can be retried":
+      let worker = newSigilThread()
+      var counter = Counter()
+      var alias = counter
+      expect IsolationError:
+        discard counter.moveToThread(worker)
+      check not counter.isNil
+      check alias == counter
+      alias = nil
+      let proxy = counter.moveToThread(worker)
+      check counter.isNil
+      discard worker.pollAll()
+      check not proxy.isNil
+
     for scenario in ["forwarding", "self_delete", "registry_delete",
         "gc_live_proxy", "multiple_handles", "empty_proxy", "pool_leak",
         "slot_exception", "queued_free",

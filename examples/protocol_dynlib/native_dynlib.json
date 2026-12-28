@@ -7,6 +7,10 @@
     {"source": "producer.nim", "name": "newCounter*"},
     {"source": "producer.nim", "name": "newTextCounter"},
     {"source": "producer.nim", "name": "newSignalSource"},
+    {"source": "producer.nim", "name": "checkedIncrement"},
+    {"source": "producer.nim", "name": "requireHiddenValue"},
+    {"source": "producer.nim", "name": "requireHiddenAdoption"},
+    {"source": "producer.nim", "name": "rejectSharedMove"},
     {"source": "producer.nim", "name": "countingByTensImplementation"},
     {"source": "producer.nim", "name": "requestReset"}
   ],

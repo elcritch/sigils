@@ -1,4 +1,4 @@
-import sigils/[actors, binny, core, selectors]
+import sigils/[actors, binny, core, selectors, threads]
 from ./counterparts import resetRequested
 import ./counterprotocol
 from ./alternate import nil
@@ -35,6 +35,28 @@ proc newTextCounter*(): TextCounter =
 
 proc newSignalSource*(): Agent =
   AgentActor()
+
+proc checkedIncrement*(counter: Counter, amount: int): int =
+  if counter.isNil:
+    raise newException(ValueError, "counter must not be nil")
+  if amount < 0:
+    raise newException(ValueError, "increment must be nonnegative")
+  counter.value += amount
+  emit counter.changed(counter.value)
+  counter.value
+
+proc requireHiddenValue*(counter: Counter): int =
+  counter.hiddenValue()
+
+proc requireHiddenAdoption*(counter: Counter) =
+  discard counter.adopt(HiddenCounterProtocol)
+
+proc rejectSharedMove*() =
+  let worker = newSigilThread()
+  var actor = AgentActor()
+  let alias = actor
+  discard actor.moveToThread(worker)
+  doAssert not alias.isNil
 
 proc requestReset*(source: DynamicAgent) =
   emit source.resetRequested()

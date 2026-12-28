@@ -264,7 +264,7 @@ proc moveToThread*[T: AgentActor, R: SigilThread](
   debugPrint "moveToThread: ", $agentTy.unsafeWeakRef()
   if not isUniqueRef(agentTy):
     raise newException(
-      AccessViolationDefect,
+      IsolationError,
       "agent must be unique and not shared to be passed to another thread! " &
         "GC ref is: " & $agentTy.unsafeGcCount(),
     )

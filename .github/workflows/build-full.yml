@@ -10,3 +10,5 @@ permissions:
 jobs:
   tests:
     uses: ./.github/workflows/platform-tests.yml
+  binny:
+    uses: ./.github/workflows/binny-tests.yml
