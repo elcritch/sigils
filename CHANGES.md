@@ -1,7 +1,8 @@
-## 0.44.2
+## 0.45.0
 
 - Fix a crash when destroying a receiver frees another source it listens to. This
   happened when a connection's closure held the last reference to that source.
+- Run connection cleanup when a plain `Agent()` is destroyed.
 - Remove `sigils/smartptrs` and the re-exports of `UniquePtr` and `ConstPtr`.
   Import `threading/smartptrs` directly for those types. For shared ownership,
   import Thetos's `SharedPtr` from `sigils` or `thetos/sharedptr`.

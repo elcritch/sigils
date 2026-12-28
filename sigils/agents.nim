@@ -122,12 +122,15 @@ binnyNamedTypesDeclaredIn(sigilsTypeSourceRoot & "agents.nim", ["AgentObj", "Age
     SignalTypes* = distinct object
     LocalSignalTypes* = distinct object
 
-type SubscriptionEntry* = tuple[signal: SigilName, subscription: Subscription]
+# Bind the base hook before using Agent in any operation that generates hooks.
+proc `=destroy`*(agentObj: AgentObj) {.forbids: [DestructorUnsafe].}
 
 proc `=destroy`*(delivery: var AgentDelivery) =
   `=destroy`(delivery.remote)
   `=destroy`(delivery.owner)
   deinitLock(delivery.lock)
+
+type SubscriptionEntry* = tuple[signal: SigilName, subscription: Subscription]
 
 var endpointInitLock: Lock
 initLock(endpointInitLock)

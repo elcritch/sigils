@@ -29,6 +29,7 @@ proc `=destroy`(source: var typeof(ClosureFlagSource()[])) =
 proc valueChanged(self: ClosureFlagCounter, value: int) {.signal.}
 proc valueChanged(self: ClosureFlagSource, value: int) {.signal.}
 proc valueChanged(self: ClosureActor, value: int) {.signal.}
+proc valueChanged(self: Agent, value: int) {.signal.}
 proc trigger(self: AgentProxy[ClosureActor], value: int) {.signal.}
 proc trigger(self: ClosureActor, value: int) {.slot.} =
   emit self.valueChanged(value)
@@ -152,7 +153,8 @@ suite "agent closure slots (-d:sigilsClosures)":
     check not conn.disconnect()
 
   test "destroying a receiver can free the sources it listens to":
-    proc buildChain(receiver: ClosureFlagCounter, count: int): ClosureFlagCounter =
+    proc buildChain(receiver: ClosureFlagCounter,
+        count: int): ClosureFlagCounter =
       # Each connection owns the next source, so dropping one connection frees
       # the rest of the chain.
       result = ClosureFlagCounter()
@@ -179,3 +181,15 @@ suite "agent closure slots (-d:sigilsClosures)":
         check receiver.listening.len == count
         receiver = nil
         check not first.hasConnections()
+
+  test "destroying a plain agent unregisters it from its receiver":
+    let receiver = ClosureFlagCounter()
+    var source = Agent()
+    let conn = connectTo(source, valueChanged, receiver) do(
+        self: ClosureFlagCounter, value: int
+    ):
+      self.value = value
+    check receiver.listening.len == 1
+    source = nil
+    check receiver.listening.len == 0
+    check not conn.disconnect()
