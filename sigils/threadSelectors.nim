@@ -21,7 +21,6 @@ import threadBase
 import threadDefault
 import core
 
-export smartptrs, isolation
 export threadBase
 
 type

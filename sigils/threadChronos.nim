@@ -15,7 +15,6 @@ import chronos/threadsync as chronosThreadSync except ThreadSignal
 import core
 import threadBase
 
-export isolation, smartptrs
 export threadBase
 
 type

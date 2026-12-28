@@ -7,15 +7,13 @@ import std/tables
 import threading/channels
 import std/atomics
 
-import smartptrs
+import thetos/sharedptr
 import isolateutils
 import agents
 import actors
 import core
 
-from system/ansi_c import c_raise
-
-export smartptrs, isolation, channels
+export sharedptr, isolation, channels
 export actors
 export isolateutils
 
