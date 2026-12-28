@@ -12,29 +12,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: iffy/install-nim@v4
+      - uses: ./.github/actions/setup-atlas
         with:
-          version: '2.4.4'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Check out Atlas
-        uses: actions/checkout@v4
-        with:
-          repository: nim-lang/atlas
-          ref: 6d6d24c25a466cc19b4230be0e18200ef663b210
-          path: .ci/atlas
-      - name: Build Atlas
-        working-directory: .ci/atlas
-        run: |
-          nim installSat
-          mkdir -p bin
-          nim c -d:release --cc:gcc --out:bin/atlas src/atlas.nim
-          echo "$GITHUB_WORKSPACE/.ci/atlas/bin" >> "$GITHUB_PATH"
+          nim-version: '2.4.4'
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libssl-dev
-          atlas init
           atlas --feature=binny install
       - name: Test base features
         working-directory: examples/protocol_dynlib
