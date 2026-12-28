@@ -552,6 +552,12 @@ samples had overlapping interquartile ranges.
 | Explicit disconnect, 4-source closure chain | 520.1 | 518.5 |
 | Receiver teardown, 4-source closure chain | 806.2 | 808.3 |
 
+A follow-up of the named closure-environment implementation used ten alternating
+runs after three warmups. The original and final implementations respectively
+measured 81.4 and 84.1 ns for a one-source closure disconnect, 804.7 and
+814.3 ns for a four-source closure teardown, and 687.8 and 769.6 ns for
+teardown with 16 independent sources.
+
 `seqSlots.nim` also measured the public connect, emit and disconnect paths
 with Nim's allocator and otherwise the same build settings. Over ten alternating
 runs after three warmups, the one-signal, one-receiver case had medians of

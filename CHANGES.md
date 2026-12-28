@@ -5,6 +5,8 @@
 - Run connection cleanup when a plain `Agent()` is destroyed.
 - Defer release of removed closure environments until subscription scans and
   actor locks finish, so nested teardown can safely remove another subscription.
+- Release receiver-bound closure captures correctly with Nim's incremental C
+  backend.
 - Raise catchable `IsolationError` when `moveToThread` cannot move a shared actor.
 - Preserve Sigils exception and built-in subclass identities across Binny
   native-library boundaries.

@@ -139,6 +139,9 @@ macro closureSlotImpl(fnSig, fnInst: typed) =
         `fnCall2`
 
 when not sigilsSlotEnvDisabled:
+  type ReceiverSlotEnvironment[F] = ref object of SlotEnv
+    fn: F
+
   macro receiverClosureTyp(target: typed, blk: typed) =
     ## Figure out the signal type and receiver type from a receiver-bound closure.
     var
@@ -198,8 +201,7 @@ when not sigilsSlotEnvDisabled:
         argIdx.inc()
 
     result = quote:
-      type `envType` = ref object of SlotEnv
-        fn: typeof(`fnInst`)
+      type `envType` = ReceiverSlotEnvironment[typeof(`fnInst`)]
 
       let `slotEnv`: SlotEnv = `envType`(fn: `fnInst`)
 
