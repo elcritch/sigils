@@ -48,10 +48,10 @@ requires "gh:elcritch/sigils >= 0.45.0"
 
 Save the [first example](#signals-and-slots) as `example.nim` in your project,
 then install the dependencies with [Atlas](https://github.com/nim-lang/atlas)
-and run it.
+or Nimble and run it:
 
 ```sh
-atlas install
+atlas install # or nimble setup
 nim c -r --mm:arc --threads:on example.nim
 ```
 
