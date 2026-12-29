@@ -503,6 +503,11 @@ Prefer a normal method or responder chain first. Use forwarding hooks when the t
 
 ## How They Work
 
+Use `sig"valueChanged"` for a literal `SigilName` and `toSigilName(name)` for a
+runtime string. Generated selectors are constants. If a `gcsafe` procedure
+uses a manually defined module-level selector with a fixed name, declare it as
+a constant too, for example `const count = selector[tuple[], int]("count")`.
+
 A `Selector[A, R]` is a typed wrapper around a runtime `SigilName`. The `{.selector.}` macro turns an empty method declaration into a selector value plus a direct-send helper. When the method has a body, the macro wraps it as a `DynamicMethod` that unpacks invocation arguments and packs the result. With `-d:sigilsClosures`, closure installs use the same wrapper path, but store the user's closure in the generated `DynamicMethod` environment.
 
 Sending a selector builds an `Invocation` with packed params. Dispatch tries the local method stack, optional lazy resolution, a forwarding target, the next responder, and finally `forwardInvocation`. Required sends raise `UnhandledSelectorError` when nothing handles the invocation. Optional sends return `Option[R]` or a handled `bool`.

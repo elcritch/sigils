@@ -14,7 +14,9 @@ nav:
   - Collection Sigils: collection-sigils.md
   - Threading: threading.md
   - JSON-RPC: jsonrpc.md
-  - IPC: ipc.md
+  - CBOR-RPC and IPC: ipc.md
+  - HTTP downloads: http.md
+  - Experimental OpenSSL for Chronos: chronos-openssl.md
   - Higher-order messaging:
       - Objective-C collection metaprogramming: objc-collection-metaprogramming.md
       - Sigils and Merenda: hom-in-sigils-and-merenda.md

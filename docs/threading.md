@@ -83,11 +83,15 @@ An `AgentActor` is an agent that can be moved to a worker. After
 The worker now owns the counter's state; reading or calling the original actor
 from another thread would bypass the message queue.
 
-The actor must have a unique strong reference when it is moved. For example,
-keeping another `let saved = counter` reference prevents the move. Sigils checks
-this and raises `AccessViolationDefect` if the actor itself is shared. Shared
-refs inside the actor can also prevent transfer and raise `IsolationError`.
+The actor must have a unique strong reference when it is moved. Keeping
+another `let saved = counter` reference causes `moveToThread` to raise
+`IsolationError` before moving the actor. Release the extra reference and
+retry. Shared refs inside the actor can also prevent transfer.
+
 Existing signal connections are redirected through the proxy during the move.
+Receiver-bound closures stay on the thread that created them. You can move
+their signal source and keep using the disconnect handles. Disconnect the
+closures before moving their receiver or `moveToThread` raises `ValueError`.
 
 The proxy belongs to the scheduler where it was created, its **home scheduler**.
 Connect to it there. To obtain a handle on another scheduler, use the registry
@@ -97,7 +101,18 @@ Message arguments also need safe ownership. Prefer values such as numbers,
 strings, and value objects. Do not use a message to share a mutable agent or an
 ordinary `ref` between threads. Heap payloads must be independently owned or
 explicitly transferred using the isolation helpers; isolation is checked when a
-message crosses the thread boundary.
+message crosses the thread boundary. See [payload encoding](signals-and-slots.md#payload-encoding)
+for transferring a `sink` argument to a slot.
+
+### Runtime isolation checks
+
+`isolateRuntime(move payload)` from `sigils/isolateutils` checks that refs in
+declared fields and nested sequences or arrays have a single owner. Repeated
+refs within the payload, including cycles, also raise `IsolationError`.
+
+The check skips weak refs and elements whose types contain no refs. It cannot
+verify dynamic subtype fields, distinct wrappers, closures, or raw pointers.
+`SharedPtr` keeps its explicit sharing contract.
 
 ## Receiving replies: `poll` and `pollAll`
 
@@ -118,10 +133,49 @@ the worker has even started your request. Check an application-level completion
 condition, as in the example, instead of assuming that an empty local queue means
 the worker has finished.
 
-In a GUI, call `pollAll()` from the application thread when the event loop wakes.
-The [Siwin example](https://github.com/elcritch/sigils/blob/main/README.md#siwin-application-loop) shows how to wake the
-application when a Sigils message arrives. Avoid a tight loop that repeatedly
-calls `pollAll()` while idle; use a blocking wait or an event-loop wakeup.
+In a GUI, call `pollAll()` from the application thread when the event loop
+wakes. Use a blocking wait or an event-loop wakeup to avoid polling while idle.
+
+### Siwin application loop
+
+Enable the `siwin` package feature. On the application thread, install the
+waker before creating proxies or starting producers. Keep the Siwin globals
+and native event loop on this thread.
+
+```nim
+import sigils
+import siwin
+
+let globals = newSiwinGlobals()
+let window = globals.newSoftwareRenderingWindow(title = "Sigils + Siwin")
+let sigilThread = installSiwinEventLoopWaker(globals)
+
+while not window.closed:
+  globals.waitEvents()
+  discard sigilThread.pollAll()
+  window.serviceWindow()
+```
+
+On macOS, if Clang rejects Siwin's Cocoa callbacks with
+`-Wincompatible-function-pointer-types`, the Sigils
+[test configuration](https://github.com/elcritch/sigils/blob/main/tests/config.nims)
+uses `--passC:-Wno-error=incompatible-function-pointer-types` to treat that
+diagnostic as a warning.
+
+Sigils queues each message before waking Siwin. Several messages can share one
+wakeup, so drain the queue after every call to `waitEvents`. The scheduler
+retains a copy of the `EventLoopWaker`.
+
+To use an existing scheduler, call
+`thread.toSigilThread().installSiwinEventLoopWaker(globals)`. This works with
+the default, selector, asyncdispatch, and Chronos schedulers. The waker handles
+messages in the Sigils queue. Continue to service file descriptors and timers
+in the scheduler's own event loop.
+
+For other event loops, use `addWakeCallback` to register a thread-safe,
+nonblocking `SigilThreadWakeCallback`. Registration calls it once immediately
+to handle queued work. After stopping producers, use `clearWakeCallbacks`
+to release all callbacks registered on the scheduler.
 
 ## Choosing a scheduler
 
