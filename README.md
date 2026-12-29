@@ -1,11 +1,27 @@
 # Sigils
 
-Sigils provides type-checked signals and slots in pure Nim for GUIs and other
-event-driven programs.
+Sigils provides type-checked **signals and slots** similar to those found in QT but in pure 
+Nim for GUIs and other event-driven programs. It also provides *protocols* which provide 
+Smalltalk / Objective-C like dynmaic runtime objects and methods built on that foundation.
 
-A counter can send a **signal** to every display when its value changes. Each
-display handles the update in a **slot**. To ask one object whether a change is
-allowed, use a **selector**. A **protocol** groups selectors into a contract.
+The core idea behind this object oriented approach is that we have objects which can send
+typed **named** messages, which are called *signals*. Other objects can register to listen to
+those *signals* by providing a *slot* which are **named** procs. Any slot matching a signal's
+message type can be connected!
+
+This provides a lot of flexibility over the more "traditional" Java/C++/Python style OO. We 
+have **two** named parameters. That means that instead of trying to cram lots of unrelated 
+functionality into a single method that can only be modified via inheritance, we can provide 
+a set of *slots* for different behaviors. Those can be combined and mixed and matched independently.
+
+These connections can be queried at runtime with *selectors* similar to Objective-C. *Protocols*
+combine these into a runtime contract but with a convenient syntax to describe and implement them.
+
+Sigils uses Nim's ref object inheritance providing easy and familiar syntax for inheritance. This
+provides the normal means of data encapsulation. 
+
+The main limitation is that objects must be ref types and inherit from `Agent`, the Sigils base 
+object type.
 
 [Documentation](https://elcritch.github.io/sigils/) · [Changelog](CHANGES.md)
 
@@ -43,9 +59,12 @@ nim c -r --mm:arc --threads:on example.nim
 
 ### Signals and slots
 
-Declare the event with `{.signal.}` and the receiving procedure with `{.slot.}`.
-Both objects inherit from `Agent`. Nim checks that the arguments after the
-source and receiver match when you call `connect`.
+Let's start by declaring two Sigils objects `Counter` and `Display`. Both objects inherit from `Agent` the core Sigils object type.
+
+Then we'll declare an event with `{.signal.}` and the receiving procedure with `{.slot.}`.
+
+After that, we can use `connect` on instances of `Counter` and `Display` to setup the event listeners. Nim checks that the arguments 
+after the source and receiver on *signals* and *slots* match when you call `connect`.
 
 ```nim
 import sigils
@@ -146,6 +165,8 @@ connection.disconnect()
 Move an `AgentActor` to a worker and use the returned `AgentProxy` to connect
 signals across threads. Here the worker updates the counter and the application
 processes replies on its own scheduler.
+
+This complete example sends a value to a background counter and waits for its reply before shutting down:
 
 ```nim
 import sigils
