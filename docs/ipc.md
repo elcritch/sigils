@@ -1,13 +1,73 @@
-# IPC design
+# CBOR-RPC and IPC
 
 Sigils IPC carries slots, signals, and typed selectors across a stream.
-The wire transport is deliberately small: CBOR messages inside
-a bounded length frame. On POSIX, a Chronos `AddressFamily.Unix` endpoint is a
-Unix-domain socket. On Windows, Chronos maps that same address family to a named
-pipe. Enable both the `chronos` and `ipc` package features for the Chronos peer.
-The `ipc` feature alone also provides an initial TCP selector peer via
-`sigils/ipc/selectorPeer`; its selector transport supports numeric IPv4 and IPv6 TCP
-addresses and Unix-domain sockets on POSIX.
+Use the `ipc` feature for a bidirectional peer or `cbor` for the RPC adapter
+alone. Both use CBOR messages inside a bounded length frame.
+
+## CBOR-RPC
+
+With either feature, import `sigils/rpcs/cborRpc` for routing and choose
+a transport.
+
+| Transport module | Where I/O runs |
+| --- | --- |
+| `sigils/rpcs/cbor/crSelector` | On a local selector scheduler or a helper selector thread. |
+| `sigils/rpcs/cbor/crChronos` | On a helper Chronos thread. Also requires the `chronos` feature. |
+
+Use `CborRpcIoAgent` to implement another transport.
+
+## IPC peers
+
+With `ipc`, import `sigils/ipc/selectorPeer` for numeric IPv4 and IPv6 TCP
+addresses or Unix-domain sockets on POSIX. Requests complete through signals
+on the owning selector thread. Keep peers and accepted streams alive and close
+them before closing the scheduler.
+
+The underlying `sigils/transports/selectorStream` supports bounded output
+queues, read pause and resume, flushing before close, and explicit deadlines.
+The selector transport has no DNS, TLS, or Windows named pipe support.
+
+Enable both `chronos` and `ipc` and import `sigils/ipc` for the Chronos peer.
+A Chronos `AddressFamily.Unix` endpoint uses a Unix-domain socket on POSIX and
+a named pipe on Windows.
+
+## Run the calculator example
+
+The [Chronos IPC example](https://github.com/elcritch/sigils/blob/main/examples/chronos_ipc.nim)
+exposes a protocol method by registering its selector on an IPC router.
+
+```nim
+import sigils
+import sigils/ipc
+
+protocol Calculator:
+  method addNumbers(left, right: int): int
+
+protocol CalculatorService of Calculator:
+  method addNumbers(self: DynamicAgent, left, right: int): int =
+    left + right
+
+let calculator = DynamicAgent().withProtocol(CalculatorService)
+let router = newIpcRouter()
+router.registerSelector("calculator", calculator, addNumbers)
+```
+
+In the Sigils checkout, build the example and start the server.
+
+```sh
+atlas --feature=chronos --feature=ipc install
+nim c examples/chronos_ipc.nim
+./examples/chronos_ipc server
+```
+
+In another terminal, run the client from the same directory.
+
+```sh
+./examples/chronos_ipc client
+```
+
+The client prints `20 + 22 = 42`. Stop the server with Ctrl+C. On Windows,
+append `.exe` to the executable name.
 
 ## Wire model
 
