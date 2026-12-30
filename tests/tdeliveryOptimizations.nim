@@ -257,3 +257,23 @@ suite "delivery optimizations":
       check receiver.performNext(textResult, "next", value)
       check value == "result:next"
     check token.popMethod()
+
+  test "selector sends unpack a dynamically supplied result into typed storage":
+    let receiver = TextReceiver()
+    let writePacked: DynamicMethod =
+      proc(self: DynamicAgent, invocation: var Invocation) =
+        invocation.result = rpcPack("packed:" & invocation.argsAs(string))
+        invocation.handled = true
+    check receiver.addMethod(textResult, writePacked)
+
+    var value = "previous value"
+    check receiver.perform(textResult, "normal", value)
+    check value == "packed:normal"
+    check receiver.performLocal(textResult, "local", value)
+    check value == "packed:local"
+    check receiver.send(textResult, "required") == "packed:required"
+
+    let token = receiver.pushMethod(textResult, makeText)
+    check receiver.performNext(textResult, "next", value)
+    check value == "packed:next"
+    check token.popMethod()

@@ -3234,16 +3234,32 @@ proc dispatchLocal*(obj: DynamicAgent, invocation: var Invocation): bool =
   if not obj.forwardInvocationHandler.isNil:
     return obj.forwardInvocationHandler(obj, invocation)
 
-template performImpl(obj, selector, args, value, dispatchCall: untyped): bool =
-  # Keep the typed dispatch in the calling proc so send needs one adapter.
+proc unpackInvocationResult[R](value: pointer,
+    packed: SigilParams) {.nimcall.} =
+  rpcUnpack(cast[ptr R](value)[], packed)
+
+template defineInvocationDispatch(name, dispatchCall: untyped) =
+  proc name(
+      obj: DynamicAgent,
+      selector: SigilName,
+      args, value: pointer,
+      unpackResult: proc(value: pointer, packed: SigilParams) {.nimcall.},
+  ): bool {.noinline, effectsOf: unpackResult.} =
+    # Share the invocation's managed fields and cleanup across signatures.
+    # Only handlers which return a packed result need the typed callback.
+    var invocation {.noinit.} = initLocalInvocation(selector, args, value)
+    result = dispatchCall(obj, invocation)
+    if result and not invocation.resultWritten:
+      unpackResult(value, invocation.result)
+
+defineInvocationDispatch(performInvocation, dispatch)
+defineInvocationDispatch(performLocalInvocation, dispatchLocal)
+
+template performImpl(obj, selector, args, value, invoke: untyped): bool =
   block:
     var localArgs = ensureMove args
-    var invocation {.noinit.} = initLocalInvocation(selector.name,
-        addr localArgs, addr value)
-    let handled = dispatchCall(obj, invocation)
-    if handled and not invocation.resultWritten:
-      rpcUnpack(value, invocation.result)
-    handled
+    invoke(obj, selector.name, addr localArgs, addr value,
+      unpackInvocationResult[typeof(value)])
 
 proc perform*[A, R](
     obj: DynamicAgent,
@@ -3251,7 +3267,7 @@ proc perform*[A, R](
     args: sink A,
     value: var R,
 ): bool =
-  performImpl(obj, selector, args, value, dispatch)
+  performImpl(obj, selector, args, value, performInvocation)
 
 proc performLocal*[A, R](
     obj: DynamicAgent,
@@ -3259,7 +3275,7 @@ proc performLocal*[A, R](
     args: sink A,
     value: var R,
 ): bool =
-  performImpl(obj, selector, args, value, dispatchLocal)
+  performImpl(obj, selector, args, value, performLocalInvocation)
 
 proc dispatchNextLocal*(obj: DynamicAgent, invocation: var Invocation): bool =
   ## Try lower local implementations for an invocation without walking responders.
@@ -3283,6 +3299,8 @@ proc dispatchNextLocal*(obj: DynamicAgent, invocation: var Invocation): bool =
     if obj.invokeLocalMethodAt(invocation.selector, index, stack[index], invocation):
       return true
 
+defineInvocationDispatch(performNextInvocation, dispatchNextLocal)
+
 proc performNext*[A, R](
     obj: DynamicAgent,
     selector: Selector[A, R],
@@ -3290,7 +3308,7 @@ proc performNext*[A, R](
     value: var R,
 ): bool =
   ## Perform the next lower local implementation for a selector.
-  performImpl(obj, selector, args, value, dispatchNextLocal)
+  performImpl(obj, selector, args, value, performNextInvocation)
 
 proc perform*[A, R](
     obj: DynamicAgent, selector: Selector[A, R], args: sink A
@@ -3389,7 +3407,7 @@ proc raiseUnhandledSelector(selector: SigilName) {.noinline, noreturn.} =
 proc send*[A, R](
     obj: DynamicAgent, selector: Selector[A, R], args: sink A
 ): R =
-  if not performImpl(obj, selector, args, result, dispatch):
+  if not performImpl(obj, selector, args, result, performInvocation):
     raiseUnhandledSelector(selector.name)
 
 proc toDynamicMethod*[T: DynamicAgent, A, R](
